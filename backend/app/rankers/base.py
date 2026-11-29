@@ -32,7 +32,7 @@ class ArticleView:
 @dataclass(frozen=True)
 class RankedItem:
     article_id: str
-    score: float
+    score: Optional[float]
     rank: int
 
 

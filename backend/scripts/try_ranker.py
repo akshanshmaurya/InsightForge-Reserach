@@ -26,6 +26,11 @@ def main() -> None:
     parser.add_argument("--interests", default="", help='Comma-separated interests, e.g. "Cybersecurity,Fintech & Banking".')
     parser.add_argument("--need", default="", help="Free-text statement of today's need.")
     parser.add_argument("--top", type=int, default=10, help="Number of top results to display.")
+    parser.add_argument(
+        "--show-reasons",
+        action="store_true",
+        help="Print model explanation reasons when provided by the ranker.",
+    )
     args = parser.parse_args()
 
     interests = [part.strip() for part in args.interests.split(",") if part.strip()]
@@ -50,22 +55,26 @@ def main() -> None:
         print(f"Metadata:  {ranker.metadata}")
     if hasattr(ranker, "last_stats"):
         stats = ranker.last_stats
-        print(
-            f"Stats:     latency_ms={stats.get('latency_ms')} | "
-            f"encode_ms={stats.get('encode_ms')} | "
-            f"model_load_ms={stats.get('model_load_ms')} | "
-            f"cache_hits={stats.get('cache_hits')} | "
-            f"cache_misses={stats.get('cache_misses')}"
-        )
+        parts = [f"{k}={v}" for k, v in stats.items()]
+        print("Stats:     " + " | ".join(parts))
+    flagged_ids = set(getattr(ranker, "flagged_article_ids", ()) or ())
+    if flagged_ids:
+        print(f"Flagged:   {sorted(flagged_ids)}")
     print()
     print(f"{'Rank':>4}  {'Score':>7}  {'Industry':<28}  {'Source':<28}  Title")
     print("-" * 120)
+    reasons = getattr(ranker, "last_reasons", {}) or {}
+    show_reasons = args.show_reasons or bool(reasons)
     for item in ranked[: max(0, args.top)]:
         art = by_id[item.article_id]
+        score_str = f"{item.score:>7.4f}" if item.score is not None else "   None"
+        flag_suffix = " [FLAGGED]" if (item.score is None or item.article_id in flagged_ids) else ""
         print(
-            f"{item.rank:>4}  {item.score:>7.4f}  {_truncate(art.industry, 28):<28}  "
-            f"{_truncate(art.source, 28):<28}  {_truncate(art.title, 80)}"
+            f"{item.rank:>4}  {score_str}  {_truncate(art.industry, 28):<28}  "
+            f"{_truncate(art.source, 28):<28}  {_truncate(art.title, 80)}{flag_suffix}"
         )
+        if show_reasons and item.article_id in reasons and reasons[item.article_id]:
+            print(f"      Reason: {reasons[item.article_id]}")
 
 
 if __name__ == "__main__":

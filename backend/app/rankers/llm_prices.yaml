@@ -1,0 +1,11 @@
+# TODO: Owner must fill input_usd_per_million and output_usd_per_million from
+# the chosen provider's official pricing page before estimating USD cost.
+# Never guess prices; leaving values as null causes cost_usd to be None.
+#
+# Format by provider and model (falling back to top-level keys if present):
+# <provider>:
+#   <model>:
+#     input_usd_per_million: null
+#     output_usd_per_million: null
+input_usd_per_million: null
+output_usd_per_million: null
