@@ -117,8 +117,30 @@ def test_random_ranker_deterministic_and_full_permutation():
 
 
 def test_tokenizer_lowercases_splits_and_drops_stopwords_and_short_tokens():
-    tokens = tokenize("I follow AI/ML ransomware-news & bank fraud for my 2d security course!")
-    assert tokens == ["follow", "ransomware", "news", "bank", "fraud", "security", "course"]
+    tokens = tokenize("I follow AI/ML ransomware-news & EV bank fraud on QC/5G for my 2d security course!")
+    assert tokens == [
+        "follow", "ai", "ml", "ransomware", "news", "ev", "bank", "fraud", "qc", "5g", "security", "course"
+    ]
+
+
+def test_rules_ranker_matches_allowlisted_two_char_tokens():
+    ranker = RulesRanker()
+    profile = UserProfile(interests=["Technology"], need_text="AI")
+    ai_art = _art(
+        "a_ai",
+        title="New AI Policy Framework Released",
+        summary="Researchers published new AI governance standards today.",
+        industry="Other",
+    )
+    non_ai_art = _art(
+        "a_other",
+        title="New Solar Grid Standards Released",
+        summary="Utilities published new regional grid guidelines today.",
+        industry="Other",
+    )
+    ranked = ranker.rank(profile, [non_ai_art, ai_art])
+    assert [r.article_id for r in ranked] == ["a_ai", "a_other"]
+    assert ranked[0].score > ranked[1].score
 
 
 def test_industry_match_outranks_identical_non_matching_article():

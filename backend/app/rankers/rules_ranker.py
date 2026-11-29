@@ -11,6 +11,10 @@ from .base import ArticleView, RankedItem, Ranker, UserProfile, register_ranker
 DEFAULT_RULES_CONFIG_PATH = Path(__file__).with_name("rules_config.yaml")
 EPOCH_UTC = datetime(1970, 1, 1)
 
+SHORT_TOKEN_ALLOWLIST: Set[str] = {
+    "ai", "ml", "ev", "vc", "pc", "it", "5g", "ar", "vr", "qc",
+}
+
 STOPWORDS: Set[str] = {
     "the", "and", "for", "that", "this", "with", "from", "are", "was", "were",
     "have", "has", "had", "not", "but", "you", "your", "our", "their", "they",
@@ -55,11 +59,15 @@ def load_rules_weights(config_path: Optional[Path] = None) -> Dict[str, Any]:
 
 
 def tokenize(text: str) -> List[str]:
-    """Lowercase, split on non-alphanumerics, drop stopwords and tokens shorter than 3 chars."""
+    """Lowercase, split on non-alphanumerics, drop stopwords and non-allowlisted <3-char tokens."""
     if not text:
         return []
     parts = re.split(r"[^a-z0-9]+", text.lower())
-    return [tok for tok in parts if len(tok) >= 3 and tok not in STOPWORDS]
+    return [
+        tok
+        for tok in parts
+        if tok and tok not in STOPWORDS and (len(tok) >= 3 or tok in SHORT_TOKEN_ALLOWLIST)
+    ]
 
 
 def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:

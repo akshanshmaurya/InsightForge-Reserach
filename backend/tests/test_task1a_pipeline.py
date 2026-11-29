@@ -301,3 +301,10 @@ def test_existing_endpoints_work_with_updated_article_schema(tmp_path):
         app.dependency_overrides.clear()
         test_engine.dispose()
 
+
+def test_verifier_flags_black_friday_and_pct_off_but_allows_pct_increase():
+    verifier = VerifierAgent()
+    assert verifier._is_promotional("Malwarebytes Antivirus: Get 50% off during Black Friday 2026") is True
+    assert verifier._is_promotional("Cyber Monday deal alert: save up to 40% discount with coupon") is True
+    assert verifier._is_promotional("Enterprise AI deployments reported a 50% increase in efficiency") is False
+

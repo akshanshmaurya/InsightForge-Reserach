@@ -4,7 +4,9 @@ from .base_agent import BaseAgent
 
 PROMOTIONAL_TRIGGERS = [
     r"\bbuy now\b", r"\bsponsored\b", r"\bdiscount code\b", r"\bpromoted\b",
-    r"\blimited offer\b", r"\baffiliate link\b", r"\bgiveaway\b", r"\bclick here to claim\b"
+    r"\blimited offer\b", r"\baffiliate link\b", r"\bgiveaway\b", r"\bclick here to claim\b",
+    r"\bblack friday\b", r"\bcyber monday\b", r"\b\d+%\s*off\b", r"%\s*discount\b",
+    r"\bcoupon\b", r"\bpromo code\b", r"\bdeal alert\b", r"\bsave up to\b",
 ]
 
 CLICKBAIT_PATTERNS = [
