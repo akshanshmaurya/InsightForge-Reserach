@@ -44,8 +44,20 @@ def main() -> None:
     print(
         f"\n=== Ranker: {ranker.name} | Snapshot: {args.snapshot_id} ({len(articles)} articles) ===\n"
         f"Interests: {interests}\n"
-        f"Need:      {args.need}\n"
+        f"Need:      {args.need}"
     )
+    if hasattr(ranker, "metadata"):
+        print(f"Metadata:  {ranker.metadata}")
+    if hasattr(ranker, "last_stats"):
+        stats = ranker.last_stats
+        print(
+            f"Stats:     latency_ms={stats.get('latency_ms')} | "
+            f"encode_ms={stats.get('encode_ms')} | "
+            f"model_load_ms={stats.get('model_load_ms')} | "
+            f"cache_hits={stats.get('cache_hits')} | "
+            f"cache_misses={stats.get('cache_misses')}"
+        )
+    print()
     print(f"{'Rank':>4}  {'Score':>7}  {'Industry':<28}  {'Source':<28}  Title")
     print("-" * 120)
     for item in ranked[: max(0, args.top)]:
