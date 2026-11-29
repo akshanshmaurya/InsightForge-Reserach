@@ -8,11 +8,13 @@ from .base import (
     load_pool_articles,
     register_ranker,
 )
+from .random_ranker import RandomRanker
 from .rules_ranker import RulesRanker
 
 __all__ = [
     "ArticleView",
     "RANKER_REGISTRY",
+    "RandomRanker",
     "RankedItem",
     "Ranker",
     "RulesRanker",

@@ -1,4 +1,10 @@
-# Weights fixed before data collection. Do not tune on study data.
-w_interest: 0.5
-w_cred: 0.3
-w_recency: 0.2
+# v2 changed BEFORE any participant data existed, because v1 let credibility and recency dominate relevance in pool_dev sanity checks. Frozen after this commit. Never tune on study data.
+version: 2
+w_relevance: 0.70
+w_cred: 0.15
+w_recency: 0.15
+w_industry: 0.40
+w_bm25: 0.60
+bm25_k1: 1.5
+bm25_b: 0.75
+random_seed_salt: 20261130

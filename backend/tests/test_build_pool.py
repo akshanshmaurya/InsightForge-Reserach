@@ -13,6 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.agents.collector_agent import CollectorAgent, INDUSTRY_RSS_FEEDS
+from app.agents.text_utils import clean_text
 from app.models.db_models import Article, StudyPool
 from scripts.build_pool import (
     build_pool,
@@ -105,7 +106,7 @@ def test_select_balanced_round_robin_final_25_cap_and_warnings():
         ("Clean Energy & EV", 6),
     ]:
         for j in range(count):
-            art = _make_article(idx, industry=ind)
+            art = _make_article(idx, industry=ind, source=f"Source-{j % 5}")
             art["_parsed_published_dt"] = now - timedelta(hours=j)
             art["credibility_score"] = 0.95 - (j * 0.01 if j < 10 else 0.1)
             pool.append(art)
@@ -116,6 +117,7 @@ def test_select_balanced_round_robin_final_25_cap_and_warnings():
         pool,
         size=36,
         max_industry_share=0.25,
+        max_per_source=4,
         target_industries=["Artificial Intelligence", "Cybersecurity", "Fintech & Banking", "Clean Energy & EV"],
     )
     counts = Counter(a["industry"] for a in selected)
@@ -125,12 +127,42 @@ def test_select_balanced_round_robin_final_25_cap_and_warnings():
 
     # Confirm within-industry ordering picks highest credibility then most recent
     ai_pool = [
-        {**_make_article(101, industry="Artificial Intelligence"), "credibility_score": 0.80, "_parsed_published_dt": now},
-        {**_make_article(102, industry="Artificial Intelligence"), "credibility_score": 0.95, "_parsed_published_dt": now - timedelta(hours=5)},
-        {**_make_article(103, industry="Artificial Intelligence"), "credibility_score": 0.95, "_parsed_published_dt": now - timedelta(hours=1)},
+        {**_make_article(101, industry="Artificial Intelligence", source="S1"), "credibility_score": 0.80, "_parsed_published_dt": now},
+        {**_make_article(102, industry="Artificial Intelligence", source="S2"), "credibility_score": 0.95, "_parsed_published_dt": now - timedelta(hours=5)},
+        {**_make_article(103, industry="Artificial Intelligence", source="S3"), "credibility_score": 0.95, "_parsed_published_dt": now - timedelta(hours=1)},
     ]
     ordered, _ = stratify_select(ai_pool, size=3)
     assert [a["id"] for a in ordered] == ["art_t_103", "art_t_102", "art_t_101"]
+
+
+def test_select_balanced_max_per_source_never_relaxes_and_warns():
+    now = datetime(2026, 11, 29, 12, 0, 0)
+    pool = []
+    idx = 1
+    # Cybersecurity has 10 articles all from 1 source -> capped strictly at 4
+    for j in range(10):
+        art = _make_article(idx, industry="Cybersecurity", source="The Hacker News")
+        art["_parsed_published_dt"] = now - timedelta(hours=j)
+        pool.append(art)
+        idx += 1
+    # Other 3 industries have 2 sources x 4 = 8 each
+    for ind in ["Artificial Intelligence", "Fintech & Banking", "Clean Energy & EV"]:
+        for s_i in range(2):
+            for j in range(4):
+                art = _make_article(idx, industry=ind, source=f"{ind}-Src-{s_i}")
+                art["_parsed_published_dt"] = now - timedelta(hours=j)
+                pool.append(art)
+                idx += 1
+
+    selected, warnings = select_balanced(
+        pool,
+        size=28,
+        max_per_source=4,
+        target_industries=["Cybersecurity", "Artificial Intelligence", "Fintech & Banking", "Clean Energy & EV"],
+    )
+    cyber_selected = [a for a in selected if a["industry"] == "Cybersecurity"]
+    assert len(cyber_selected) == 4
+    assert any("Cybersecurity" in w and "--max-per-source=4" in w for w in warnings)
 
 
 def test_build_pool_writes_full_and_public_json_db_and_refuses_overwrite(tmp_path):
@@ -271,9 +303,14 @@ def test_collector_study_mode_keeps_missing_pubdate_as_none(monkeypatch):
 
 
 def test_normalize_summary_sentence_boundary_word_cut_short_and_idempotent():
-    # Short text unchanged except whitespace cleanup
+    # Short text unchanged except whitespace cleanup + ending punctuation rule
     short = "  Cloud   infrastructure grew rapidly.  "
     assert normalize_summary(short, max_chars=500) == "Cloud infrastructure grew rapidly."
+
+    # Zero-width characters, NBSP, and space before punctuation removed
+    dirty = "Demand\u200b grew\u200c on X\u00a0, raising\u200d\ufeff capacity ! Wait ? Yes ; ok : done ."
+    assert clean_text(dirty) == "Demand grew on X, raising capacity! Wait? Yes; ok: done."
+    assert normalize_summary(dirty, max_chars=500) == "Demand grew on X, raising capacity! Wait? Yes; ok: done."
 
     # Sentence boundary cut at or before max_chars
     two_sentences = (
@@ -291,8 +328,58 @@ def test_normalize_summary_sentence_boundary_word_cut_short_and_idempotent():
     assert cut_word.endswith("…")
     assert cut_word == "Sovereign datacenter compute capacity…"
 
-    # Idempotent
-    assert normalize_summary(cut_sentence, max_chars=90) == cut_sentence
-    assert normalize_summary(cut_word, max_chars=45) == cut_word
-    assert normalize_summary(two_sentences, max_chars=500) == two_sentences
+    # Missing terminal punctuation with prior sentence >= 150 chars cuts back to sentence boundary
+    mid_sentence_trunc = (
+        "Enterprise software providers rolled out automated security auditing pipelines across "
+        "cloud regions to verify identity tokens before inference execution. "
+        "Teams then expanded telemetry dashboards and updated the"
+    )
+    cut_back = normalize_summary(mid_sentence_trunc, max_chars=500)
+    assert cut_back.endswith("before inference execution.")
+    assert len(cut_back) >= 150
+
+    # Missing terminal punctuation with no prior sentence >= 150 chars appends ellipsis
+    short_trunc = "Security teams updated credentials and rotated access keys across clusters"
+    assert normalize_summary(short_trunc, max_chars=500) == f"{short_trunc}…"
+
+    # Idempotent across every rule
+    for sample in (cut_sentence, cut_word, two_sentences, cut_back, short_trunc):
+        once = normalize_summary(sample, max_chars=500)
+        assert normalize_summary(once, max_chars=500) == once
+
+
+def test_collector_clean_title_study_mode_preserves_hyphens_and_strips_source_suffix():
+    collector = CollectorAgent()
+    assert (
+        collector._clean_title(
+            "Unpatched Cacti Zero-Day Flaw Exploited",
+            source="The Hacker News",
+            study_mode=True,
+        )
+        == "Unpatched Cacti Zero-Day Flaw Exploited"
+    )
+    assert (
+        collector._clean_title(
+            "How cutting-edge chips are made",
+            source="Tom's Hardware",
+            study_mode=True,
+        )
+        == "How cutting-edge chips are made"
+    )
+    assert (
+        collector._clean_title(
+            "Check Point warns of zero-day flaw - Cybersecurity Dive",
+            source="Cybersecurity Dive",
+            study_mode=True,
+        )
+        == "Check Point warns of zero-day flaw"
+    )
+    assert (
+        collector._clean_title(
+            "AI &amp; Chips\u200b Surge , Report Says | MIT Technology Review",
+            feed_title="MIT Technology Review",
+            study_mode=True,
+        )
+        == "AI & Chips Surge, Report Says"
+    )
 

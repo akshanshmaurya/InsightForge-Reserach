@@ -34,15 +34,20 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.agents.collector_agent import CollectorAgent, INDUSTRY_RSS_FEEDS
 from app.agents.summary_enricher import SummaryEnricher
+from app.agents.text_utils import clean_text
 from app.agents.verifier_agent import VerifierAgent
 from app.config import settings
 from app.database import Base, SessionLocal, engine
 from app.models.db_models import Article, ResearchRun, StudyPool
 
 
-def normalize_title(title: str) -> str:
-    cleaned = re.sub(r"\s*-\s*[A-Za-z0-9\.\s]+$", "", title or "")
-    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+def normalize_title(title: str, source: Optional[str] = None) -> str:
+    cleaned = clean_text(title or "")
+    if source:
+        src_norm = clean_text(source).lower()
+        match = re.match(r"^(.*?)\s+(?:-|\|)\s+([^|\-]+)$", cleaned)
+        if match and match.group(2).strip().lower() == src_norm and match.group(1).strip():
+            cleaned = match.group(1).strip()
     return re.sub(r"[^a-z0-9]", "", cleaned.lower())
 
 
@@ -56,28 +61,52 @@ def compute_content_hash(title: str, url: str, summary: str) -> str:
 
 
 def normalize_summary(text: str, max_chars: int = 500) -> str:
-    """Clean whitespace and trim to the last sentence boundary <= max_chars (or word boundary + '…')."""
-    cleaned = re.sub(r"\s+", " ", (text or "")).strip()
+    """Clean text, trim to last sentence boundary <= max_chars (or word boundary + '…'), and ensure clean ending."""
+    cleaned = clean_text(text)
+    if not cleaned:
+        return ""
+
     if len(cleaned) <= max_chars:
-        return cleaned
-
-    window = cleaned[: max_chars + 1]
-    sentence_matches = [
-        m for m in re.finditer(r"[.!?][\"'”’\)]?(?=\s|$)", window) if m.end() <= max_chars
-    ]
-    if sentence_matches:
-        return cleaned[: sentence_matches[-1].end()].strip()
-
-    limit = max(1, max_chars - 1)
-    if limit < len(cleaned) and cleaned[limit].isspace():
-        prefix = cleaned[:limit].rstrip(" ,;:-")
+        result = cleaned
     else:
-        last_space = cleaned.rfind(" ", 0, limit + 1)
-        if last_space > 0:
-            prefix = cleaned[:last_space].rstrip(" ,;:-")
+        window = cleaned[: max_chars + 1]
+        sentence_matches = [
+            m for m in re.finditer(r"[.!?][\"'”’\)]?(?=\s|$)", window) if m.end() <= max_chars
+        ]
+        if sentence_matches:
+            result = cleaned[: sentence_matches[-1].end()].strip()
         else:
-            prefix = cleaned[:limit]
-    return f"{prefix}…"
+            limit = max(1, max_chars - 1)
+            if limit < len(cleaned) and cleaned[limit].isspace():
+                prefix = cleaned[:limit].rstrip(" ,;:-")
+            else:
+                last_space = cleaned.rfind(" ", 0, limit + 1)
+                if last_space > 0:
+                    prefix = cleaned[:last_space].rstrip(" ,;:-")
+                else:
+                    prefix = cleaned[:limit]
+            result = f"{prefix}…"
+
+    if not result.endswith((".", "!", "?", '"', "”", "…")):
+        sentence_matches = list(re.finditer(r"[.!?][\"'”’\)]?(?=\s|$)", result))
+        if sentence_matches and sentence_matches[-1].end() >= 150:
+            result = result[: sentence_matches[-1].end()].strip()
+        else:
+            if len(result) >= max_chars:
+                limit = max(1, max_chars - 1)
+                if limit < len(result) and result[limit].isspace():
+                    result = result[:limit].rstrip(" ,;:-")
+                else:
+                    last_space = result.rfind(" ", 0, limit + 1)
+                    if last_space > 0:
+                        result = result[:last_space].rstrip(" ,;:-")
+                    else:
+                        result = result[:limit]
+            else:
+                result = result.rstrip(" ,;:-")
+            result = f"{result}…"
+
+    return result
 
 
 def parse_published_datetime(value: Optional[str]) -> Optional[datetime]:
@@ -161,7 +190,7 @@ def prefilter_and_dedup(
             continue
 
         title = art.get("title", "")
-        norm_t = normalize_title(art.get("clean_title") or title)
+        norm_t = normalize_title(art.get("clean_title") or title, source=art.get("source"))
         norm_u = normalize_url(art.get("url", ""))
         if (norm_t and norm_t in seen_titles) or (norm_u and norm_u in seen_urls):
             dropped["duplicate"] += 1
@@ -249,11 +278,12 @@ def select_balanced(
     articles: List[Dict[str, Any]],
     size: int = 90,
     max_industry_share: float = 0.25,
+    max_per_source: Optional[int] = 4,
     target_industries: Optional[List[str]] = None,
     min_industries_with_8: int = 6,
     min_per_industry_target: int = 8,
 ) -> Tuple[List[Dict[str, Any]], List[str]]:
-    """Select articles round-robin (best credibility then newest) and enforce <=25% of final count."""
+    """Select articles round-robin (best credibility then newest) with per-source cap and <=25% final share."""
     warnings: List[str] = []
     if size <= 0 or not articles:
         if size > 0:
@@ -273,6 +303,8 @@ def select_balanced(
             reverse=True,
         )
 
+    initial_eligible_counts = {ind: len(items) for ind, items in buckets.items()}
+
     ordered_industries: List[str] = []
     if target_industries:
         for ind in target_industries:
@@ -283,18 +315,29 @@ def select_balanced(
             ordered_industries.append(ind)
 
     selected: List[Dict[str, Any]] = []
+    source_counts: Dict[str, Counter] = defaultdict(Counter)
+    skipped_for_source_cap: Dict[str, Counter] = defaultdict(Counter)
+
     while len(selected) < size:
         progressed = False
         for ind in ordered_industries:
             if len(selected) >= size:
                 break
-            if buckets[ind]:
-                selected.append(buckets[ind].pop(0))
+            while buckets[ind]:
+                candidate = buckets[ind].pop(0)
+                src = candidate.get("source") or "Online Source"
+                if max_per_source is not None and source_counts[ind][src] >= max_per_source:
+                    skipped_for_source_cap[ind][src] += 1
+                    continue
+                selected.append(candidate)
+                source_counts[ind][src] += 1
                 progressed = True
+                break
         if not progressed:
             break
 
     # Enforce that no single industry exceeds 25% of the FINAL selected count
+    trimmed_for_25_cap: Counter = Counter()
     while selected:
         counts = Counter(a.get("industry", "Unknown") for a in selected)
         if len(counts) < 4:
@@ -315,16 +358,40 @@ def select_balanced(
         for idx in range(len(selected) - 1, -1, -1):
             if selected[idx].get("industry", "Unknown") == worst_ind:
                 selected.pop(idx)
+                trimmed_for_25_cap[worst_ind] += 1
                 break
-
-    if len(selected) < size:
-        warnings.append(
-            f"Warning: Only {len(selected)} articles available after quality filters and final "
-            f"{int(max_industry_share * 100)}% balance cap (requested {size})."
-        )
 
     all_industries = list(target_industries or ordered_industries)
     final_counts = Counter(a.get("industry", "Unknown") for a in selected)
+    quota = math.floor(size / max(1, len(all_industries))) if size >= len(all_industries) else 1
+
+    # Report explicit shortfalls (never silently relax --max-per-source)
+    for ind in all_industries:
+        got = final_counts.get(ind, 0)
+        if got < quota:
+            reasons = []
+            if skipped_for_source_cap[ind]:
+                capped_desc = ", ".join(
+                    f"{src}: {cnt} skipped" for src, cnt in skipped_for_source_cap[ind].most_common()
+                )
+                reasons.append(f"hit --max-per-source={max_per_source} ({capped_desc})")
+            avail = initial_eligible_counts.get(ind, 0)
+            if avail < quota:
+                reasons.append(f"only {avail} eligible articles")
+            if trimmed_for_25_cap[ind]:
+                reasons.append(f"trimmed {trimmed_for_25_cap[ind]} by final 25% balance cap")
+            reason_str = "; ".join(reasons) or "round-robin limit"
+            warnings.append(
+                f"Warning: Industry '{ind}' reached {got}/{quota} quota ({reason_str})."
+            )
+
+    if len(selected) < size:
+        warnings.append(
+            f"Warning: Only {len(selected)} articles available after quality filters, "
+            f"source diversity cap (--max-per-source={max_per_source}), and final "
+            f"{int(max_industry_share * 100)}% balance cap (requested {size})."
+        )
+
     rich_industries = [ind for ind in all_industries if final_counts.get(ind, 0) >= min_per_industry_target]
     if len(rich_industries) < min_industries_with_8:
         shortfall = [
@@ -345,8 +412,14 @@ def stratify_select(
     articles: List[Dict[str, Any]],
     size: int = 90,
     max_industry_share: float = 0.25,
+    max_per_source: Optional[int] = 4,
 ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
-    selected, warnings = select_balanced(articles, size=size, max_industry_share=max_industry_share)
+    selected, warnings = select_balanced(
+        articles,
+        size=size,
+        max_industry_share=max_industry_share,
+        max_per_source=max_per_source,
+    )
     return selected, (warnings[0] if warnings else None)
 
 
@@ -404,6 +477,17 @@ def compute_stats_report(
 ) -> Dict[str, Any]:
     industry_counts = dict(Counter(a.get("industry", "Unknown") for a in selected))
     source_counts = dict(Counter(a.get("source", "Unknown") for a in selected))
+    per_industry_source_counts: Dict[str, Dict[str, int]] = {}
+    for ind in sorted(industry_counts.keys()):
+        ind_items = [a for a in selected if a.get("industry", "Unknown") == ind]
+        per_industry_source_counts[ind] = dict(Counter(a.get("source", "Unknown") for a in ind_items))
+
+    titles_differ_from_raw = sum(
+        1
+        for a in selected
+        if a.get("raw_title") is not None
+        and (a.get("clean_title") or a.get("title", "")) != a.get("raw_title")
+    )
     summary_source_counts = dict(Counter(a.get("summary_source") or "rss" for a in selected))
 
     before_lengths = [
@@ -446,6 +530,8 @@ def compute_stats_report(
         "dropped_by_filter": dropped,
         "counts_per_industry": industry_counts,
         "counts_per_source": source_counts,
+        "per_industry_source_counts": per_industry_source_counts,
+        "titles_differ_from_raw": titles_differ_from_raw,
         "counts_per_summary_source": summary_source_counts,
         "summary_lengths": {
             "before": _length_stats(before_lengths),
@@ -476,9 +562,21 @@ def print_stats_report(stats: Dict[str, Any]) -> None:
     for ind, count in sorted(stats["counts_per_industry"].items()):
         print(f"  - {ind}: {count}")
 
+    print("\nPer-industry per-source count table:")
+    for ind, src_map in sorted(stats.get("per_industry_source_counts", {}).items()):
+        total_ind = sum(src_map.values())
+        print(f"  {ind} (total={total_ind}):")
+        for src, cnt in sorted(src_map.items(), key=lambda kv: (-kv[1], kv[0])):
+            print(f"    - {src}: {cnt}")
+
     print("\nCounts per source:")
     for src, count in sorted(stats["counts_per_source"].items()):
         print(f"  - {src}: {count}")
+
+    print(
+        f"\nTitles differing from raw RSS title: "
+        f"{stats.get('titles_differ_from_raw', 0)} / {stats['selected_count']}"
+    )
 
     print("\nCounts per summary_source:")
     for ssrc, count in sorted(stats["counts_per_summary_source"].items()):
@@ -553,6 +651,7 @@ def build_pool(
     max_age_days: int = 7,
     min_summary_chars: int = 200,
     per_feed_limit: int = 20,
+    max_per_source: Optional[int] = 4,
     force: bool = False,
     study_dir: Optional[Path] = None,
     db: Optional[Session] = None,
@@ -602,6 +701,7 @@ def build_pool(
         selected, warnings = select_balanced(
             eligible,
             size=size,
+            max_per_source=max_per_source,
             target_industries=target_industries,
         )
 
@@ -778,6 +878,12 @@ def main() -> None:
         help="Maximum RSS entries fetched per feed (default: 20).",
     )
     parser.add_argument(
+        "--max-per-source",
+        type=int,
+        default=4,
+        help="Maximum articles any single source may contribute per industry (default: 4).",
+    )
+    parser.add_argument(
         "--industries",
         nargs="+",
         default=None,
@@ -794,6 +900,12 @@ def main() -> None:
         default=0,
         help="Print N random normalized summaries (title + summary) after building.",
     )
+    parser.add_argument(
+        "--sample-titles",
+        type=int,
+        default=0,
+        help="Print N random titles (ensuring at least 3 containing hyphens when available).",
+    )
     args = parser.parse_args()
 
     if args.diagnose:
@@ -807,6 +919,7 @@ def main() -> None:
             size=args.size,
             max_age_days=args.max_age_days,
             per_feed_limit=args.per_feed_limit,
+            max_per_source=args.max_per_source,
             force=args.force,
         )
     except FileExistsError as exc:
@@ -816,6 +929,19 @@ def main() -> None:
     print_stats_report(stats)
     print(f"Saved full snapshot JSON (git-ignored): {stats['full_output_path']}")
     print(f"Saved public snapshot JSON (tracked):   {stats['public_output_path']}")
+
+    if args.sample_titles > 0:
+        records = json.loads(Path(stats["full_output_path"]).read_text(encoding="utf-8"))
+        hyphenated = [r for r in records if "-" in r["title"]]
+        non_hyphen = [r for r in records if "-" not in r["title"]]
+        pick_hyphen = random.sample(hyphenated, min(max(3, 0), len(hyphenated), args.sample_titles))
+        remaining_need = max(0, min(args.sample_titles, len(records)) - len(pick_hyphen))
+        remaining_pool = [r for r in (non_hyphen + hyphenated) if r not in pick_hyphen]
+        picked_titles = pick_hyphen + random.sample(remaining_pool, min(remaining_need, len(remaining_pool)))
+        random.shuffle(picked_titles)
+        print(f"\n=== {len(picked_titles)} Random Titles (hyphenated={sum(1 for r in picked_titles if '-' in r['title'])}) ===")
+        for idx, rec in enumerate(picked_titles, start=1):
+            print(f"  [{idx}] ({rec['industry']} | {rec['source']}) {rec['title']}")
 
     if args.samples > 0:
         records = json.loads(Path(stats["full_output_path"]).read_text(encoding="utf-8"))

@@ -23,6 +23,8 @@ from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 import httpx
 
+from .text_utils import clean_text
+
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_CACHE_DIR = REPO_ROOT / "study" / "cache"
@@ -69,7 +71,7 @@ def clean_summary_text(raw_text: str, max_chars: int = 600) -> str:
     text = text.replace("\xa0", " ")
     for pat in BOILERPLATE_PATTERNS:
         text = pat.sub("", text)
-    text = re.sub(r"\s+", " ", text).strip(" \t\r\n-–—|")
+    text = clean_text(text).strip(" \t\r\n-–—|")
 
     if len(text) <= max_chars:
         return text

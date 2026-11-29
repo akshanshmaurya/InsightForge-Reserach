@@ -13,6 +13,8 @@ from app.database import Base
 from app.models.db_models import Article, ResearchRun, StudyPool
 from app.rankers import (
     ArticleView,
+    RANKER_REGISTRY,
+    RandomRanker,
     Ranker,
     RankedItem,
     RulesRanker,
@@ -21,7 +23,7 @@ from app.rankers import (
     load_pool_articles,
     register_ranker,
 )
-from app.rankers.rules_ranker import load_rules_weights, tokenize
+from app.rankers.rules_ranker import compute_bm25_scores, load_rules_config, load_rules_weights, tokenize
 
 
 def _art(
@@ -48,14 +50,70 @@ def _art(
 
 
 def test_rules_weights_load_and_sum_to_one(tmp_path):
-    weights = load_rules_weights()
-    assert weights == {"w_interest": 0.5, "w_cred": 0.3, "w_recency": 0.2}
-    assert sum(weights.values()) == pytest.approx(1.0)
+    cfg = load_rules_config()
+    assert cfg["version"] == 2
+    assert cfg["w_relevance"] == pytest.approx(0.70)
+    assert cfg["w_cred"] == pytest.approx(0.15)
+    assert cfg["w_recency"] == pytest.approx(0.15)
+    assert cfg["w_industry"] == pytest.approx(0.40)
+    assert cfg["w_bm25"] == pytest.approx(0.60)
+    assert cfg["w_relevance"] + cfg["w_cred"] + cfg["w_recency"] == pytest.approx(1.0)
+    assert cfg["w_industry"] + cfg["w_bm25"] == pytest.approx(1.0)
+    assert load_rules_weights() == cfg
 
     bad_yaml = tmp_path / "bad.yaml"
-    bad_yaml.write_text("w_interest: 0.6\nw_cred: 0.3\nw_recency: 0.3\n", encoding="utf-8")
+    bad_yaml.write_text(
+        "version: 2\nw_relevance: 0.8\nw_cred: 0.3\nw_recency: 0.2\nw_industry: 0.4\nw_bm25: 0.6\n",
+        encoding="utf-8",
+    )
     with pytest.raises(ValueError):
-        load_rules_weights(config_path=bad_yaml)
+        load_rules_config(config_path=bad_yaml)
+
+
+def test_bm25_prefers_on_topic_text_and_zero_fallback():
+    ranker = get_ranker("rules")
+    profile = UserProfile(
+        interests=["Cybersecurity", "Fintech & Banking"],
+        need_text="ransomware news and bank fraud for security course",
+    )
+    on_topic = _art(
+        "a_on",
+        title="Ransomware Gang Targets Bank Fraud Controls",
+        summary="Ransomware incidents hit regional banks, exposing fraud detection gaps in security courses.",
+        industry="Cybersecurity",
+        credibility_score=0.80,
+    )
+    off_topic = _art(
+        "a_off",
+        title="Musk says Google interested in SpaceX capacity",
+        summary="Demand increased with massive datacenter investments across orbital providers.",
+        industry="Fintech & Banking",
+        credibility_score=0.95,
+    )
+    ranked = ranker.rank(profile, [off_topic, on_topic])
+    assert [r.article_id for r in ranked] == ["a_on", "a_off"]
+    assert ranked[0].score > ranked[1].score
+
+    # All-zero BM25 yields 0.0 for all docs
+    zero_scores = compute_bm25_scores(["quantum", "qubits"], [["solar", "wind"], ["bank", "loan"]])
+    assert zero_scores == [0.0, 0.0]
+
+
+def test_random_ranker_deterministic_and_full_permutation():
+    rand_ranker = get_ranker("random")
+    assert isinstance(rand_ranker, RandomRanker)
+    profile_a = UserProfile(interests=["Artificial Intelligence"], need_text="language models")
+    profile_b = UserProfile(interests=["Cybersecurity"], need_text="ransomware")
+    articles = [_art(f"a_{i}") for i in range(10)]
+
+    r1 = rand_ranker.rank(profile_a, articles)
+    r2 = rand_ranker.rank(profile_a, list(reversed(articles)))
+    r_other = rand_ranker.rank(profile_b, articles)
+
+    assert r1 == r2
+    assert [r.rank for r in r1] == list(range(1, 11))
+    assert {r.article_id for r in r1} == {a.id for a in articles}
+    assert [r.article_id for r in r1] != [r.article_id for r in r_other]
 
 
 def test_tokenizer_lowercases_splits_and_drops_stopwords_and_short_tokens():

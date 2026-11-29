@@ -7,6 +7,7 @@ from typing import Dict, Any, List, Optional, Callable
 import uuid
 import datetime
 from .base_agent import BaseAgent
+from .text_utils import clean_text
 from ..config import settings
 
 INDUSTRY_RSS_FEEDS = {
@@ -104,9 +105,35 @@ class CollectorAgent(BaseAgent):
     def __init__(self):
         super().__init__(name="Collector Agent", role="News & Intelligence Harvesting")
 
-    def _clean_title(self, title: str) -> str:
-        cleaned = re.sub(r'\s*-\s*[A-Za-z0-9\.\s]+$', '', title)
-        cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+    def _clean_title(
+        self,
+        title: str,
+        source: Optional[str] = None,
+        feed_title: Optional[str] = None,
+        study_mode: Optional[bool] = None,
+    ) -> str:
+        is_study = settings.STUDY_MODE if study_mode is None else bool(study_mode)
+        cleaned = clean_text(title)
+        if not cleaned:
+            return ""
+
+        if not is_study:
+            cleaned = re.sub(r"\s*-\s*[A-Za-z0-9\.\s]+$", "", cleaned)
+            return clean_text(cleaned)
+
+        # In STUDY_MODE, preserve intra-word hyphens and only strip trailing " - X" or " | X"
+        # when X matches the article source or feed title (case-insensitive).
+        known_sources = {
+            clean_text(val).lower()
+            for val in (source, feed_title)
+            if val and clean_text(val)
+        }
+        if known_sources:
+            match = re.match(r"^(.*?)\s+(?:-|\|)\s+([^|\-]+)$", cleaned)
+            if match:
+                head, suffix = match.group(1).strip(), match.group(2).strip()
+                if head and suffix.lower() in known_sources:
+                    return clean_text(head)
         return cleaned
 
     def _normalize_for_dedup(self, text: str) -> str:
@@ -127,10 +154,11 @@ class CollectorAgent(BaseAgent):
             fetched_at = datetime.datetime.utcnow().isoformat()
             if resp.status_code == 200:
                 feed = feedparser.parse(resp.text)
+                feed_title = feed.feed.get("title", "")
                 for entry in feed.entries[:max_per_feed]:
                     raw_summary = getattr(entry, "summary", "") or getattr(entry, "description", "")
                     soup = BeautifulSoup(raw_summary, "html.parser")
-                    clean_text = soup.get_text(" ", strip=True)
+                    clean_summary = clean_text(soup.get_text(" ", strip=True))
 
                     raw_content_encoded = ""
                     content_list = entry.get("content") or []
@@ -142,7 +170,7 @@ class CollectorAgent(BaseAgent):
                             else getattr(first_item, "value", "")
                         )
                     clean_content_encoded = (
-                        BeautifulSoup(raw_content_encoded, "html.parser").get_text(" ", strip=True)
+                        clean_text(BeautifulSoup(raw_content_encoded, "html.parser").get_text(" ", strip=True))
                         if raw_content_encoded
                         else ""
                     )
@@ -156,15 +184,26 @@ class CollectorAgent(BaseAgent):
                         source_info.get("title")
                         if isinstance(source_info, dict)
                         else None
-                    ) or feed.feed.get("title", "Online Source")
+                    ) or feed_title or "Online Source"
+
+                    raw_title = entry.get("title", "Untitled Article")
+                    cleaned_title = self._clean_title(
+                        raw_title,
+                        source=source_title,
+                        feed_title=feed_title,
+                        study_mode=is_study_mode,
+                    )
 
                     articles.append({
-                        "title": entry.get("title", "Untitled Article"),
+                        "title": cleaned_title or clean_text(raw_title),
+                        "raw_title": raw_title,
+                        "clean_title": cleaned_title or clean_text(raw_title),
                         "url": entry.get("link", ""),
                         "source": source_title,
+                        "feed_title": feed_title,
                         "published_date": published_val,
-                        "summary": clean_text[:600] if clean_text else entry.get("title", ""),
-                        "raw_content": clean_text,
+                        "summary": clean_summary[:600] if clean_summary else (cleaned_title or clean_text(raw_title)),
+                        "raw_content": clean_summary,
                         "content_encoded": clean_content_encoded,
                         "feed_url": feed_url,
                         "fetched_at": fetched_at,
@@ -290,14 +329,21 @@ class CollectorAgent(BaseAgent):
         seen_keys = set()
 
         for art in collected_raw:
-            norm_title = self._normalize_for_dedup(self._clean_title(art["title"]))
+            cleaned_title = self._clean_title(
+                art["title"],
+                source=art.get("source"),
+                feed_title=art.get("feed_title"),
+                study_mode=is_study_mode,
+            )
+            norm_title = self._normalize_for_dedup(cleaned_title)
             clean_url = art["url"].split("?")[0].rstrip("/")
 
             if norm_title and norm_title not in seen_keys and clean_url not in seen_keys:
                 seen_keys.add(norm_title)
                 seen_keys.add(clean_url)
                 art["id"] = f"art_{uuid.uuid4().hex[:8]}"
-                art["clean_title"] = self._clean_title(art["title"])
+                art["clean_title"] = cleaned_title
+                art["title"] = cleaned_title
                 art["industry"] = industry
                 unique_articles.append(art)
 
