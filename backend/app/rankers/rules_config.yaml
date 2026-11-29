@@ -1,0 +1,4 @@
+# Weights fixed before data collection. Do not tune on study data.
+w_interest: 0.5
+w_cred: 0.3
+w_recency: 0.2
