@@ -17,6 +17,7 @@ from app.models.db_models import Article, StudyPool
 from scripts.build_pool import (
     build_pool,
     filter_and_dedup_candidates,
+    normalize_summary,
     select_balanced,
     stratify_select,
 )
@@ -181,11 +182,11 @@ def test_build_pool_writes_full_and_public_json_db_and_refuses_overwrite(tmp_pat
 
         expected_full_keys = {
             "id", "title", "source", "url", "published_date", "summary",
-            "industry", "credibility_score", "content_hash", "summary_source",
+            "summary_original_chars", "industry", "credibility_score", "content_hash", "summary_source",
         }
         expected_public_keys = {
             "id", "title", "source", "url", "published_date",
-            "industry", "content_hash", "summary_source",
+            "summary_original_chars", "industry", "content_hash", "summary_source",
         }
         assert set(full_saved[0].keys()) == expected_full_keys
         assert set(public_saved[0].keys()) == expected_public_keys
@@ -267,3 +268,31 @@ def test_collector_study_mode_keeps_missing_pubdate_as_none(monkeypatch):
     )
     assert len(state["collected_articles"]) == 1
     assert state["collected_articles"][0]["published_date"] is None
+
+
+def test_normalize_summary_sentence_boundary_word_cut_short_and_idempotent():
+    # Short text unchanged except whitespace cleanup
+    short = "  Cloud   infrastructure grew rapidly.  "
+    assert normalize_summary(short, max_chars=500) == "Cloud infrastructure grew rapidly."
+
+    # Sentence boundary cut at or before max_chars
+    two_sentences = (
+        "AI labs released new reasoning benchmarks this quarter. "
+        "Meanwhile semiconductor foundries expanded wafer output across multiple regions worldwide."
+    )
+    cut_sentence = normalize_summary(two_sentences, max_chars=90)
+    assert cut_sentence == "AI labs released new reasoning benchmarks this quarter."
+    assert len(cut_sentence) <= 90
+
+    # No sentence boundary <= max_chars -> word boundary + ellipsis, never mid-word
+    single_sentence = "Sovereign datacenter compute capacity expanded sharply across regional cloud providers today."
+    cut_word = normalize_summary(single_sentence, max_chars=45)
+    assert len(cut_word) <= 45
+    assert cut_word.endswith("…")
+    assert cut_word == "Sovereign datacenter compute capacity…"
+
+    # Idempotent
+    assert normalize_summary(cut_sentence, max_chars=90) == cut_sentence
+    assert normalize_summary(cut_word, max_chars=45) == cut_word
+    assert normalize_summary(two_sentences, max_chars=500) == two_sentences
+

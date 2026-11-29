@@ -18,7 +18,9 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import random
 import re
+import statistics
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 import uuid
@@ -51,6 +53,31 @@ def normalize_url(url: str) -> str:
 def compute_content_hash(title: str, url: str, summary: str) -> str:
     payload = f"{title}\n{url}\n{summary}".encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
+
+
+def normalize_summary(text: str, max_chars: int = 500) -> str:
+    """Clean whitespace and trim to the last sentence boundary <= max_chars (or word boundary + '…')."""
+    cleaned = re.sub(r"\s+", " ", (text or "")).strip()
+    if len(cleaned) <= max_chars:
+        return cleaned
+
+    window = cleaned[: max_chars + 1]
+    sentence_matches = [
+        m for m in re.finditer(r"[.!?][\"'”’\)]?(?=\s|$)", window) if m.end() <= max_chars
+    ]
+    if sentence_matches:
+        return cleaned[: sentence_matches[-1].end()].strip()
+
+    limit = max(1, max_chars - 1)
+    if limit < len(cleaned) and cleaned[limit].isspace():
+        prefix = cleaned[:limit].rstrip(" ,;:-")
+    else:
+        last_space = cleaned.rfind(" ", 0, limit + 1)
+        if last_space > 0:
+            prefix = cleaned[:last_space].rstrip(" ,;:-")
+        else:
+            prefix = cleaned[:limit]
+    return f"{prefix}…"
 
 
 def parse_published_datetime(value: Optional[str]) -> Optional[datetime]:
@@ -334,6 +361,7 @@ def format_full_record(art: Dict[str, Any]) -> Dict[str, Any]:
         "url": url,
         "published_date": art.get("published_date"),
         "summary": summary,
+        "summary_original_chars": art.get("summary_original_chars", len(summary)),
         "industry": art.get("industry", ""),
         "credibility_score": art.get("credibility_score", 0.0),
         "content_hash": art.get("content_hash") or compute_content_hash(title, url, summary),
@@ -348,9 +376,20 @@ def format_public_record(full_record: Dict[str, Any]) -> Dict[str, Any]:
         "source": full_record["source"],
         "url": full_record["url"],
         "published_date": full_record["published_date"],
+        "summary_original_chars": full_record["summary_original_chars"],
         "industry": full_record["industry"],
         "content_hash": full_record["content_hash"],
         "summary_source": full_record["summary_source"],
+    }
+
+
+def _length_stats(lengths: List[int]) -> Dict[str, Any]:
+    if not lengths:
+        return {"min": 0, "median": 0, "max": 0}
+    return {
+        "min": min(lengths),
+        "median": statistics.median(lengths),
+        "max": max(lengths),
     }
 
 
@@ -366,6 +405,23 @@ def compute_stats_report(
     industry_counts = dict(Counter(a.get("industry", "Unknown") for a in selected))
     source_counts = dict(Counter(a.get("source", "Unknown") for a in selected))
     summary_source_counts = dict(Counter(a.get("summary_source") or "rss" for a in selected))
+
+    before_lengths = [
+        int(a.get("summary_original_chars", len((a.get("summary") or "").strip())))
+        for a in selected
+    ]
+    after_lengths = [len((a.get("summary") or "").strip()) for a in selected]
+
+    by_source_lengths: Dict[str, Dict[str, Any]] = {}
+    for ssrc in sorted(summary_source_counts.keys()):
+        items = [a for a in selected if (a.get("summary_source") or "rss") == ssrc]
+        b_lens = [int(a.get("summary_original_chars", len((a.get("summary") or "").strip()))) for a in items]
+        a_lens = [len((a.get("summary") or "").strip()) for a in items]
+        by_source_lengths[ssrc] = {
+            "count": len(items),
+            "before": _length_stats(b_lens),
+            "after": _length_stats(a_lens),
+        }
 
     parsed_dates = [
         a.get("_parsed_published_dt") or parse_published_datetime(a.get("published_date"))
@@ -391,6 +447,11 @@ def compute_stats_report(
         "counts_per_industry": industry_counts,
         "counts_per_source": source_counts,
         "counts_per_summary_source": summary_source_counts,
+        "summary_lengths": {
+            "before": _length_stats(before_lengths),
+            "after": _length_stats(after_lengths),
+            "by_summary_source": by_source_lengths,
+        },
         "date_range": date_range,
         "warnings": warnings,
         "warning": warnings[0] if warnings else None,
@@ -422,6 +483,23 @@ def print_stats_report(stats: Dict[str, Any]) -> None:
     print("\nCounts per summary_source:")
     for ssrc, count in sorted(stats["counts_per_summary_source"].items()):
         print(f"  - {ssrc}: {count}")
+
+    sl = stats.get("summary_lengths", {})
+    if sl:
+        b = sl["before"]
+        a = sl["after"]
+        print(
+            f"\nSummary length (chars): "
+            f"before(min={b['min']}, median={b['median']}, max={b['max']}) -> "
+            f"after(min={a['min']}, median={a['median']}, max={a['max']})"
+        )
+        for ssrc, info in sl.get("by_summary_source", {}).items():
+            sb, sa = info["before"], info["after"]
+            print(
+                f"  - {ssrc} (n={info['count']}): "
+                f"before({sb['min']}/{sb['median']}/{sb['max']}) -> "
+                f"after({sa['min']}/{sa['median']}/{sa['max']})"
+            )
 
     dr = stats["date_range"]
     print(f"\nPublished date range (UTC): {dr['min']} .. {dr['max']}")
@@ -526,6 +604,17 @@ def build_pool(
             size=size,
             target_industries=target_industries,
         )
+
+        for art in selected:
+            orig_summary = (art.get("summary") or "").strip()
+            art["summary_original_chars"] = len(orig_summary)
+            normalized = normalize_summary(orig_summary, max_chars=500)
+            art["summary"] = normalized
+            art["content_hash"] = compute_content_hash(
+                art.get("clean_title") or art.get("title", ""),
+                art.get("url", ""),
+                normalized,
+            )
 
         if force:
             db.query(StudyPool).filter(StudyPool.snapshot_id == snapshot_id).delete()
@@ -699,6 +788,12 @@ def main() -> None:
         action="store_true",
         help="Overwrite an existing snapshot_id in study_pool and output files.",
     )
+    parser.add_argument(
+        "--samples",
+        type=int,
+        default=0,
+        help="Print N random normalized summaries (title + summary) after building.",
+    )
     args = parser.parse_args()
 
     if args.diagnose:
@@ -721,6 +816,15 @@ def main() -> None:
     print_stats_report(stats)
     print(f"Saved full snapshot JSON (git-ignored): {stats['full_output_path']}")
     print(f"Saved public snapshot JSON (tracked):   {stats['public_output_path']}")
+
+    if args.samples > 0:
+        records = json.loads(Path(stats["full_output_path"]).read_text(encoding="utf-8"))
+        sample_count = min(args.samples, len(records))
+        print(f"\n=== {sample_count} Random Normalized Summaries ===")
+        for idx, rec in enumerate(random.sample(records, sample_count), start=1):
+            print(f"\n[{idx}] ({rec['industry']} | {rec['summary_source']} | {len(rec['summary'])}ch, orig {rec['summary_original_chars']}ch)")
+            print(f"Title:   {rec['title']}")
+            print(f"Summary: {rec['summary']}")
 
 
 if __name__ == "__main__":
