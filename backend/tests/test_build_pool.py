@@ -12,10 +12,14 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.agents.collector_agent import CollectorAgent
-from app.database import Base
+from app.agents.collector_agent import CollectorAgent, INDUSTRY_RSS_FEEDS
 from app.models.db_models import Article, StudyPool
-from scripts.build_pool import build_pool, filter_and_dedup_candidates, stratify_select
+from scripts.build_pool import (
+    build_pool,
+    filter_and_dedup_candidates,
+    select_balanced,
+    stratify_select,
+)
 from scripts.reset_db import reset_database
 
 LONG_SUMMARY = (
@@ -34,6 +38,7 @@ def _make_article(
     url: str | None = None,
     summary: str = LONG_SUMMARY,
     published_date: str | None = None,
+    credibility_score: float = 0.95,
 ):
     now = datetime(2026, 11, 29, 12, 0, 0)
     return {
@@ -45,6 +50,7 @@ def _make_article(
         "summary": summary,
         "raw_content": summary,
         "industry": industry,
+        "credibility_score": credibility_score,
         "feed_url": "https://reuters.com/rss",
         "fetched_at": now.isoformat(),
         "http_status": 200,
@@ -76,48 +82,57 @@ def test_filter_and_dedup_drops_all_invalid_categories():
     assert len(eligible[0]["content_hash"]) == 64
     assert dropped == {
         "non_live": 1,
-        "promotional": 1,
-        "unverified": 1,
-        "short_summary": 1,
         "missing_published_date": 1,
         "invalid_published_date": 1,
         "too_old": 1,
         "duplicate": 2,
+        "page_blocked": 0,
+        "promotional": 1,
+        "unverified": 1,
+        "short_summary": 1,
     }
 
 
-def test_stratify_select_caps_industry_at_25_percent_and_warns_when_short():
+def test_select_balanced_round_robin_final_25_cap_and_warnings():
     now = datetime(2026, 11, 29, 12, 0, 0)
     pool = []
     idx = 1
     for ind, count in [
-        ("Artificial Intelligence", 15),
-        ("Cybersecurity", 10),
-        ("Fintech & Banking", 10),
-        ("Clean Energy & EV", 10),
+        ("Artificial Intelligence", 18),
+        ("Cybersecurity", 6),
+        ("Fintech & Banking", 6),
+        ("Clean Energy & EV", 6),
     ]:
         for j in range(count):
             art = _make_article(idx, industry=ind)
             art["_parsed_published_dt"] = now - timedelta(hours=j)
-            art["credibility_score"] = 0.95
+            art["credibility_score"] = 0.95 - (j * 0.01 if j < 10 else 0.1)
             pool.append(art)
             idx += 1
 
-    selected, warning = stratify_select(pool, size=20, max_industry_share=0.25)
-    assert len(selected) == 20
-    assert warning is None
+    # Round-robin up to size=36 yields [18, 6, 6, 6], then final 25% cap trims AI down to 6 (total 24, 6/24 = 25%)
+    selected, warnings = select_balanced(
+        pool,
+        size=36,
+        max_industry_share=0.25,
+        target_industries=["Artificial Intelligence", "Cybersecurity", "Fintech & Banking", "Clean Energy & EV"],
+    )
     counts = Counter(a["industry"] for a in selected)
-    assert all(c <= 5 for c in counts.values())
+    assert len(selected) == 24
+    assert all(c <= len(selected) * 0.25 for c in counts.values())
+    assert any("Shortfall industries:" in w and "Artificial Intelligence (6)" in w for w in warnings)
 
-    short_pool = [a for a in pool if a["industry"] == "Artificial Intelligence"][:12] + [
-        a for a in pool if a["industry"] == "Cybersecurity"
-    ][:2]
-    selected_short, short_warning = stratify_select(short_pool, size=20, max_industry_share=0.25)
-    assert len(selected_short) == 7  # 5 capped from AI + 2 from Cybersecurity
-    assert short_warning is not None and "Only 7 articles" in short_warning
+    # Confirm within-industry ordering picks highest credibility then most recent
+    ai_pool = [
+        {**_make_article(101, industry="Artificial Intelligence"), "credibility_score": 0.80, "_parsed_published_dt": now},
+        {**_make_article(102, industry="Artificial Intelligence"), "credibility_score": 0.95, "_parsed_published_dt": now - timedelta(hours=5)},
+        {**_make_article(103, industry="Artificial Intelligence"), "credibility_score": 0.95, "_parsed_published_dt": now - timedelta(hours=1)},
+    ]
+    ordered, _ = stratify_select(ai_pool, size=3)
+    assert [a["id"] for a in ordered] == ["art_t_103", "art_t_102", "art_t_101"]
 
 
-def test_build_pool_writes_json_db_and_refuses_overwrite(tmp_path):
+def test_build_pool_writes_full_and_public_json_db_and_refuses_overwrite(tmp_path):
     now = datetime(2026, 11, 29, 12, 0, 0)
     db_file = tmp_path / "pool_test.db"
     db_url = f"sqlite:///{db_file.as_posix()}"
@@ -150,15 +165,31 @@ def test_build_pool_writes_json_db_and_refuses_overwrite(tmp_path):
             study_dir=study_dir,
             db=session,
             collector_fn=fake_collector,
+            skip_enrichment=True,
             now=now,
         )
 
-        json_path = study_dir / "pool_test.json"
-        assert json_path.exists()
-        saved = json.loads(json_path.read_text(encoding="utf-8"))
-        assert len(saved) == 12
-        expected_keys = {"id", "title", "source", "url", "published_date", "summary", "industry", "credibility_score", "content_hash"}
-        assert set(saved[0].keys()) == expected_keys
+        full_path = study_dir / "data" / "pool_test.json"
+        public_path = study_dir / "pool_test_public.json"
+        assert full_path.exists()
+        assert public_path.exists()
+
+        full_saved = json.loads(full_path.read_text(encoding="utf-8"))
+        public_saved = json.loads(public_path.read_text(encoding="utf-8"))
+        assert len(full_saved) == 12
+        assert len(public_saved) == 12
+
+        expected_full_keys = {
+            "id", "title", "source", "url", "published_date", "summary",
+            "industry", "credibility_score", "content_hash", "summary_source",
+        }
+        expected_public_keys = {
+            "id", "title", "source", "url", "published_date",
+            "industry", "content_hash", "summary_source",
+        }
+        assert set(full_saved[0].keys()) == expected_full_keys
+        assert set(public_saved[0].keys()) == expected_public_keys
+        assert "summary" not in public_saved[0]
 
         assert session.query(StudyPool).filter(StudyPool.snapshot_id == "pool_test").count() == 12
         assert session.query(Article).count() == 12
@@ -174,6 +205,7 @@ def test_build_pool_writes_json_db_and_refuses_overwrite(tmp_path):
                 study_dir=study_dir,
                 db=session,
                 collector_fn=fake_collector,
+                skip_enrichment=True,
                 now=now,
             )
 
@@ -186,6 +218,7 @@ def test_build_pool_writes_json_db_and_refuses_overwrite(tmp_path):
             study_dir=study_dir,
             db=session,
             collector_fn=fake_collector,
+            skip_enrichment=True,
             now=now,
         )
         assert stats_forced["selected_count"] == 8
@@ -193,6 +226,13 @@ def test_build_pool_writes_json_db_and_refuses_overwrite(tmp_path):
     finally:
         session.close()
         test_engine.dispose()
+
+
+def test_collector_feeds_cover_all_7_industries_without_google_news():
+    assert len(INDUSTRY_RSS_FEEDS) == 7
+    for ind, urls in INDUSTRY_RSS_FEEDS.items():
+        assert len(urls) >= 3, f"{ind} has fewer than 3 feeds"
+        assert all("news.google.com" not in u for u in urls)
 
 
 def test_collector_study_mode_keeps_missing_pubdate_as_none(monkeypatch):

@@ -21,7 +21,9 @@ dist-ssr/
 backend/data/
 backend/backend/
 
-# Study Raw Outputs (keep study/pool_*.json trackable)
+# Study Raw Outputs & Cache (only *_public.json snapshots are tracked)
+study/cache/
 study/data/
 study/results/raw/
-!study/pool_*.json
+study/pool_*.json
+!study/*_public.json

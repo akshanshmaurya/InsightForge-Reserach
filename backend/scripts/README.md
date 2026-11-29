@@ -32,13 +32,20 @@ See `backend/.env.example` for supported environment variables:
 
 ## Reproducible Article Pool (`build_pool.py`)
 
-`build_pool.py` harvests live RSS articles in `STUDY_MODE`, filters to verified, non-promotional articles with `summary >= 200` chars published within `--max-age-days` (default `7`, missing `published_date` excluded), deduplicates by normalized title and URL, stratifies up to `--size` (default `90`, max `25%` per industry), writes `study/<snapshot_id>.json`, and records rows in `study_pool`.
+`build_pool.py` harvests live RSS articles in `STUDY_MODE` (`--per-feed-limit`, default `20`), enriches short RSS summaries via `SummaryEnricher` (`content:encoded` -> page `og:description`/meta -> `<article>`/`<p>` text, cached in git-ignored `study/cache/`), filters to verified, non-promotional articles with `summary >= 200` chars published within `--max-age-days` (default `7`, missing `published_date` excluded), deduplicates by normalized title and URL, selects round-robin across industries enforcing `<= 25%` of the final count per industry, writes:
+
+- `study/data/<snapshot_id>.json` (full snapshot with summaries, git-ignored)
+- `study/<snapshot_id>_public.json` (metadata + `content_hash` + `summary_source` only, tracked)
+
+and records rows in `study_pool`.
 
 ```powershell
 backend\.venv\Scripts\python.exe backend\scripts\build_pool.py --snapshot-id pool_dev
 ```
 
+Use `--diagnose` to inspect raw counts and short-summary drops per feed before running enrichment.
+
 ### `pool_dev` vs `pool_v1` Workflow
 
 - **`pool_dev`**: Throwaway snapshot used during development and smoke testing (may be overwritten locally with `--force`).
-- **`pool_v1`**: Created **once** right before the pilot study begins (`--snapshot-id pool_v1`), committed to the repository (`study/pool_v1.json`), and **frozen** so every participant and ranker in the study is evaluated against the exact same article pool.
+- **`pool_v1`**: Created **once** right before the pilot study begins (`--snapshot-id pool_v1`), with `study/pool_v1_public.json` committed to the repository and **frozen** so every participant and ranker in the study is evaluated against the exact same article pool.

@@ -11,37 +11,52 @@ from ..config import settings
 
 INDUSTRY_RSS_FEEDS = {
     "Artificial Intelligence": [
-        "https://news.google.com/rss/search?q=Artificial+Intelligence+AI+breakthrough&hl=en-US&gl=US&ceid=US:en",
         "https://techcrunch.com/category/artificial-intelligence/feed/",
-        "https://venturebeat.com/category/ai/feed/"
+        "https://www.technologyreview.com/feed/",
+        "https://arstechnica.com/ai/feed/",
+        "https://www.wired.com/feed/tag/ai/latest/rss",
+        "https://huggingface.co/blog/feed.xml",
     ],
     "Healthcare & Biotech": [
-        "https://news.google.com/rss/search?q=Biotech+Healthcare+medical+innovation&hl=en-US&gl=US&ceid=US:en",
-        "https://www.fiercebiotech.com/rss/xml",
-        "https://techcrunch.com/category/biotech-health/feed/"
+        "https://www.statnews.com/feed/",
+        "https://medcitynews.com/feed/",
+        "https://www.biopharmadive.com/feeds/news/",
+        "https://techcrunch.com/category/biotech-health/feed/",
     ],
     "Fintech & Banking": [
-        "https://news.google.com/rss/search?q=Fintech+banking+payments+cryptocurrency&hl=en-US&gl=US&ceid=US:en",
-        "https://techcrunch.com/category/fintech/feed/",
-        "https://www.finextra.com/rss/news.aspx"
+        "https://www.bankingdive.com/feeds/news/",
+        "https://www.paymentsdive.com/feeds/news/",
+        "https://www.coindesk.com/arc/outboundfeeds/rss/",
+        "https://cointelegraph.com/rss",
+        "https://www.pymnts.com/feed/",
     ],
     "Clean Energy & EV": [
-        "https://news.google.com/rss/search?q=Clean+Energy+Electric+Vehicles+Solar+Wind&hl=en-US&gl=US&ceid=US:en",
         "https://electrek.co/feed/",
-        "https://cleantechnica.com/feed/"
+        "https://cleantechnica.com/feed/",
+        "https://www.utilitydive.com/feeds/news/",
+        "https://www.pv-magazine.com/feed/",
+        "https://www.electrive.com/feed/",
     ],
     "Cybersecurity": [
-        "https://news.google.com/rss/search?q=Cybersecurity+zero+day+ransomware+threat&hl=en-US&gl=US&ceid=US:en",
         "https://thehackernews.com/feeds/posts/default",
-        "https://krebsonsecurity.com/feed/"
+        "https://www.bleepingcomputer.com/feed/",
+        "https://www.darkreading.com/rss.xml",
+        "https://www.securityweek.com/feed/",
+        "https://www.cybersecuritydive.com/feeds/news/",
     ],
     "Cloud & Enterprise Software": [
-        "https://news.google.com/rss/search?q=Enterprise+Software+Cloud+Computing+SaaS&hl=en-US&gl=US&ceid=US:en",
-        "https://techcrunch.com/category/enterprise/feed/"
+        "https://thenewstack.io/feed/",
+        "https://www.ciodive.com/feeds/news/",
+        "https://www.theregister.com/software/headlines.atom",
+        "https://siliconangle.com/category/cloud/feed/",
+        "https://techcrunch.com/category/enterprise/feed/",
     ],
     "Quantum & Semiconductor": [
-        "https://news.google.com/rss/search?q=Quantum+Computing+Semiconductor+chips+TSMC&hl=en-US&gl=US&ceid=US:en"
-    ]
+        "https://semiengineering.com/feed/",
+        "https://thequantuminsider.com/feed/",
+        "https://quantumcomputingreport.com/feed/",
+        "https://www.tomshardware.com/feeds/all",
+    ],
 }
 
 # Reliable fallback sample intelligence for guaranteed offline/demo excellence
@@ -115,18 +130,42 @@ class CollectorAgent(BaseAgent):
                 for entry in feed.entries[:max_per_feed]:
                     raw_summary = getattr(entry, "summary", "") or getattr(entry, "description", "")
                     soup = BeautifulSoup(raw_summary, "html.parser")
-                    clean_text = soup.get_text().strip()
+                    clean_text = soup.get_text(" ", strip=True)
+
+                    raw_content_encoded = ""
+                    content_list = entry.get("content") or []
+                    if isinstance(content_list, list) and content_list:
+                        first_item = content_list[0]
+                        raw_content_encoded = (
+                            first_item.get("value", "")
+                            if isinstance(first_item, dict)
+                            else getattr(first_item, "value", "")
+                        )
+                    clean_content_encoded = (
+                        BeautifulSoup(raw_content_encoded, "html.parser").get_text(" ", strip=True)
+                        if raw_content_encoded
+                        else ""
+                    )
+
                     published_val = entry.get("published") or entry.get("updated")
                     if not published_val and not is_study_mode:
                         published_val = datetime.datetime.utcnow().strftime("%Y-%m-%d")
 
+                    source_info = entry.get("source")
+                    source_title = (
+                        source_info.get("title")
+                        if isinstance(source_info, dict)
+                        else None
+                    ) or feed.feed.get("title", "Online Source")
+
                     articles.append({
                         "title": entry.get("title", "Untitled Article"),
                         "url": entry.get("link", ""),
-                        "source": entry.get("source", {}).get("title", feed.feed.get("title", "Online Source")),
+                        "source": source_title,
                         "published_date": published_val,
-                        "summary": clean_text[:350] if clean_text else entry.get("title", ""),
+                        "summary": clean_text[:600] if clean_text else entry.get("title", ""),
                         "raw_content": clean_text,
+                        "content_encoded": clean_content_encoded,
                         "feed_url": feed_url,
                         "fetched_at": fetched_at,
                         "http_status": resp.status_code,
