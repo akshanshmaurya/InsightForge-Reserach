@@ -1,0 +1,27 @@
+# Python / Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment & Secrets
+.env
+.env.local
+
+# Databases & Local Runtime State
+*.db
+*.sqlite*
+backend/data/
+backend/backend/
+
+# Study Raw Outputs (keep study/pool_*.json trackable)
+study/data/
+study/results/raw/
+!study/pool_*.json
