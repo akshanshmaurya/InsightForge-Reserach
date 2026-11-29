@@ -116,3 +116,11 @@ class User(Base):
     institution = Column(String(100), default="GLA University")
     interests = Column(JSON, default=lambda: ["Artificial Intelligence"])
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class StudyPool(Base):
+    __tablename__ = "study_pool"
+
+    id = Column(String(50), primary_key=True, index=True)
+    snapshot_id = Column(String(100), index=True, nullable=False)
+    article_id = Column(String(50), ForeignKey("articles.id"), index=True, nullable=False)

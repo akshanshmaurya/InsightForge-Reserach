@@ -102,23 +102,29 @@ class CollectorAgent(BaseAgent):
         feed_url: str,
         client: httpx.AsyncClient,
         event_callback: Optional[Callable] = None,
+        study_mode: Optional[bool] = None,
+        max_per_feed: int = 8,
     ) -> List[Dict[str, Any]]:
         articles = []
+        is_study_mode = settings.STUDY_MODE if study_mode is None else bool(study_mode)
         try:
             resp = await client.get(feed_url, timeout=7.0, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) InsightForge/1.0"})
             fetched_at = datetime.datetime.utcnow().isoformat()
             if resp.status_code == 200:
                 feed = feedparser.parse(resp.text)
-                for entry in feed.entries[:8]:
+                for entry in feed.entries[:max_per_feed]:
                     raw_summary = getattr(entry, "summary", "") or getattr(entry, "description", "")
                     soup = BeautifulSoup(raw_summary, "html.parser")
                     clean_text = soup.get_text().strip()
+                    published_val = entry.get("published") or entry.get("updated")
+                    if not published_val and not is_study_mode:
+                        published_val = datetime.datetime.utcnow().strftime("%Y-%m-%d")
 
                     articles.append({
                         "title": entry.get("title", "Untitled Article"),
                         "url": entry.get("link", ""),
                         "source": entry.get("source", {}).get("title", feed.feed.get("title", "Online Source")),
-                        "published_date": entry.get("published", datetime.datetime.utcnow().strftime("%Y-%m-%d")),
+                        "published_date": published_val,
                         "summary": clean_text[:350] if clean_text else entry.get("title", ""),
                         "raw_content": clean_text,
                         "feed_url": feed_url,
@@ -145,6 +151,7 @@ class CollectorAgent(BaseAgent):
         state: Dict[str, Any],
         event_callback: Optional[Callable] = None,
         study_mode: Optional[bool] = None,
+        max_per_feed: int = 8,
     ) -> Dict[str, Any]:
         industry = state.get("industry", "Artificial Intelligence")
         max_articles = state.get("max_articles", 10)
@@ -170,7 +177,13 @@ class CollectorAgent(BaseAgent):
         async with httpx.AsyncClient(follow_redirects=True) as client:
             for feed_url in feed_urls:
                 self.log(f"Querying intelligence stream: {feed_url[:55]}...", callback=event_callback)
-                items = await self._fetch_rss(feed_url, client, event_callback=event_callback)
+                items = await self._fetch_rss(
+                    feed_url,
+                    client,
+                    event_callback=event_callback,
+                    study_mode=is_study_mode,
+                    max_per_feed=max_per_feed,
+                )
                 collected_raw.extend(items)
 
         # Fallback enrichment if live internet feed returned few or empty (disabled in STUDY_MODE)
