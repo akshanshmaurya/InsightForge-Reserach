@@ -51,12 +51,22 @@ def _art(art_id: str, title: str, summary: str, dt: datetime, content_hash: str)
     )
 
 
-def test_embedding_ranker_registered_and_exposes_metadata():
-    ranker = get_ranker("embedding")
-    assert isinstance(ranker, EmbeddingRanker)
-    assert ranker.metadata["model_name"] == MODEL_NAME
+def test_embedding_ranker_registered_and_exposes_metadata(monkeypatch):
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    monkeypatch.setenv("STUDY_OFFLINE_MODELS", "1")
+    fake = FakeEncoder()
+    ranker = EmbeddingRanker(encoder=fake, model_name="nonexistent/fake-model-for-test")
+    assert ranker.metadata["model_name"] == "nonexistent/fake-model-for-test"
+    assert ranker.metadata["model_revision"] == "unknown"
     assert "sentence_transformers_version" in ranker.metadata
     assert "torch_version" in ranker.metadata
+    import os
+    assert os.environ.get("HF_HUB_OFFLINE") == "1"
+
+    reg_ranker = get_ranker("embedding")
+    assert isinstance(reg_ranker, EmbeddingRanker)
+    assert reg_ranker.metadata["model_name"] == MODEL_NAME
+    assert "model_revision" in reg_ranker.metadata
 
 
 def test_embedding_ranker_formatting_cosine_ties_and_cache(tmp_path):

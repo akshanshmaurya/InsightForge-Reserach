@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import hashlib
 import importlib.metadata
 import json
+import os
 from pathlib import Path
 import time
 from typing import Any, Dict, List, Optional, Sequence
@@ -41,6 +42,35 @@ def _dot(vec_a: Sequence[float], vec_b: Sequence[float]) -> float:
     return float(sum(a * b for a, b in zip(vec_a, vec_b)))
 
 
+def _apply_offline_models_env() -> None:
+    if os.getenv("STUDY_OFFLINE_MODELS", "").strip().lower() in ("1", "true", "yes", "on"):
+        os.environ["HF_HUB_OFFLINE"] = "1"
+
+
+def _resolve_model_revision(model_name: str, encoder: Any = None) -> str:
+    """Return local HuggingFace snapshot commit hash if available, otherwise 'unknown'."""
+    if encoder is not None:
+        try:
+            first_mod = encoder._first_module()
+            auto_model = getattr(first_mod, "auto_model", None)
+            commit_hash = getattr(getattr(auto_model, "config", None), "_commit_hash", None)
+            if commit_hash:
+                return str(commit_hash)
+        except Exception:
+            pass
+
+    try:
+        from huggingface_hub import snapshot_download
+
+        snapshot_path = snapshot_download(model_name, local_files_only=True)
+        rev = Path(snapshot_path).name
+        if rev:
+            return rev
+    except Exception:
+        pass
+    return "unknown"
+
+
 class EmbeddingRanker(Ranker):
     name = "embedding"
 
@@ -51,12 +81,14 @@ class EmbeddingRanker(Ranker):
         model_name: str = MODEL_NAME,
         batch_size: int = 32,
     ):
+        _apply_offline_models_env()
         self.model_name = model_name
         self.batch_size = batch_size
         self.cache_dir = Path(cache_dir) if cache_dir else DEFAULT_EMBEDDING_CACHE_DIR
         self._encoder = encoder
         self.metadata: Dict[str, Any] = {
             "model_name": self.model_name,
+            "model_revision": _resolve_model_revision(self.model_name, encoder=encoder),
             "sentence_transformers_version": _package_version("sentence-transformers"),
             "torch_version": _package_version("torch"),
         }
@@ -71,11 +103,16 @@ class EmbeddingRanker(Ranker):
     def _get_encoder(self) -> tuple[Any, float]:
         if self._encoder is not None:
             return self._encoder, 0.0
+        _apply_offline_models_env()
         t0 = time.perf_counter()
         from sentence_transformers import SentenceTransformer
 
         self._encoder = SentenceTransformer(self.model_name, device="cpu")
         load_ms = (time.perf_counter() - t0) * 1000.0
+        if self.metadata.get("model_revision") == "unknown":
+            self.metadata["model_revision"] = _resolve_model_revision(
+                self.model_name, encoder=self._encoder
+            )
         return self._encoder, load_ms
 
     def _cache_path(self, content_hash: str) -> Path:
