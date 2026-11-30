@@ -9,7 +9,8 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.database import SessionLocal
-from app.rankers import UserProfile, get_ranker, load_pool_articles
+from app.rankers import get_ranker, load_pool_articles
+from app.study.text import build_participant_profile
 
 
 def _truncate(text: str, max_len: int = 80) -> str:
@@ -34,7 +35,7 @@ def main() -> None:
     args = parser.parse_args()
 
     interests = [part.strip() for part in args.interests.split(",") if part.strip()]
-    profile = UserProfile(interests=interests, need_text=args.need)
+    profile = build_participant_profile(interests=interests, need_text=args.need)
 
     db = SessionLocal()
     try:

@@ -29,13 +29,14 @@ REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_LLM_CACHE_DIR = REPO_ROOT / "study" / "cache" / "llm"
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 DEFAULT_PRICES_PATH = Path(__file__).resolve().parent / "llm_prices.yaml"
-DEFAULT_PROMPT_VERSION = "need_judge_v1"
+PROMPT_VERSION = "v2"
+DEFAULT_PROMPT_VERSION = "need_judge_v2"
 DEFAULT_CONCURRENCY = 4
 
 _PLACEHOLDER_RE = re.compile(
     r"\{(interests|need_text|title|industry|source|published_date|summary)\}"
 )
-_ARTICLE_TAG_RE = re.compile(r"</?article>", re.IGNORECASE)
+_UNTRUSTED_TAG_RE = re.compile(r"</?(article|person)>", re.IGNORECASE)
 _CODE_FENCE_START_RE = re.compile(r"^\s*```[a-zA-Z0-9_-]*\s*")
 _CODE_FENCE_END_RE = re.compile(r"\s*```\s*$")
 
@@ -51,8 +52,8 @@ def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 
 def _sanitize_untrusted_text(value: str) -> str:
-    """Prevent untrusted article text from breaking out of <article> delimiters."""
-    return _ARTICLE_TAG_RE.sub(lambda m: f"[{m.group(0)[1:-1]}]", value or "")
+    """Prevent untrusted text from breaking out of <article> or <person> delimiters."""
+    return _UNTRUSTED_TAG_RE.sub(lambda m: f"[{m.group(0)[1:-1]}]", value or "")
 
 
 def _fallback_article_hash(article: ArticleView) -> str:
@@ -111,6 +112,10 @@ def load_prompt_template(
 ) -> Tuple[str, str]:
     """Load [SYSTEM] and [USER] templates from a versioned prompt file."""
     path = prompts_dir / f"{prompt_version}.txt"
+    if not path.exists() and not prompt_version.startswith("need_judge_"):
+        prefixed = prompts_dir / f"need_judge_{prompt_version}.txt"
+        if prefixed.exists():
+            path = prefixed
     if not path.exists():
         raise FileNotFoundError(f"Prompt template not found: {path}")
     text = path.read_text(encoding="utf-8")
@@ -126,11 +131,13 @@ def render_user_prompt(
     profile: UserProfile,
     article: ArticleView,
 ) -> str:
-    """Substitute profile and sanitized untrusted article fields in a single pass."""
+    """Substitute sanitized profile and untrusted article fields in a single pass."""
     published_str = article.published_date.isoformat() if article.published_date else "unknown"
+    safe_interests = [_sanitize_untrusted_text(i) for i in (profile.interests or []) if i]
+    safe_need = _sanitize_untrusted_text((profile.need_text or "").strip()) or "none stated"
     values = {
-        "interests": ", ".join(profile.interests) if profile.interests else "none stated",
-        "need_text": (profile.need_text or "").strip() or "none stated",
+        "interests": ", ".join(safe_interests) if safe_interests else "none stated",
+        "need_text": safe_need,
         "title": _sanitize_untrusted_text(article.title),
         "industry": _sanitize_untrusted_text(article.industry),
         "source": _sanitize_untrusted_text(article.source),
