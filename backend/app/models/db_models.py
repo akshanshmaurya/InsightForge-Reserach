@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Float, Boolean, DateTime, ForeignKey, JSON
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from ..database import Base
@@ -124,3 +124,104 @@ class StudyPool(Base):
     id = Column(String(50), primary_key=True, index=True)
     snapshot_id = Column(String(100), index=True, nullable=False)
     article_id = Column(String(50), ForeignKey("articles.id"), index=True, nullable=False)
+
+
+class StudyParticipant(Base):
+    __tablename__ = "study_participants"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('created', 'preparing', 'ready', 'failed')",
+            name="ck_study_participants_status",
+        ),
+    )
+
+    id = Column(String(50), primary_key=True, index=True)
+    code = Column(String(64), unique=True, index=True, nullable=False)
+    snapshot_id = Column(String(100), index=True, nullable=False)
+    interests = Column(JSON, nullable=False, default=list)
+    need_text = Column(Text, nullable=False, default="")
+    consent_at = Column(DateTime, nullable=True)
+    status = Column(String(20), nullable=False, default="created", index=True)
+    status_detail = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    ready_at = Column(DateTime, nullable=True)
+
+
+class RankerRun(Base):
+    __tablename__ = "ranker_runs"
+
+    id = Column(String(50), primary_key=True, index=True)
+    participant_id = Column(
+        String(50), ForeignKey("study_participants.id"), index=True, nullable=False
+    )
+    ranker = Column(String(50), index=True, nullable=False)
+    latency_ms = Column(Float, nullable=False, default=0.0)
+    tokens_in = Column(Integer, nullable=False, default=0)
+    tokens_out = Column(Integer, nullable=False, default=0)
+    cost_usd = Column(Float, nullable=True)
+    provider = Column(String(50), nullable=True)
+    model_name = Column(String(150), nullable=True)
+    model_returned = Column(String(150), nullable=True)
+    prompt_version = Column(String(100), nullable=True)
+    model_revision = Column(String(100), nullable=True)
+    parse_failures = Column(Integer, nullable=False, default=0)
+    distinct_scores = Column(Integer, nullable=True)
+    run_metadata = Column("metadata", JSON, default=dict)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class RankerOutput(Base):
+    __tablename__ = "ranker_outputs"
+
+    id = Column(String(50), primary_key=True, index=True)
+    participant_id = Column(
+        String(50), ForeignKey("study_participants.id"), index=True, nullable=False
+    )
+    ranker = Column(String(50), index=True, nullable=False)
+    article_id = Column(String(50), ForeignKey("articles.id"), index=True, nullable=False)
+    score = Column(Float, nullable=True)
+    rank = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class ReviewItem(Base):
+    __tablename__ = "review_items"
+    __table_args__ = (
+        UniqueConstraint(
+            "participant_id",
+            "article_id",
+            name="uq_review_items_participant_article",
+        ),
+    )
+
+    id = Column(String(50), primary_key=True, index=True)
+    participant_id = Column(
+        String(50), ForeignKey("study_participants.id"), index=True, nullable=False
+    )
+    article_id = Column(String(50), ForeignKey("articles.id"), index=True, nullable=False)
+    displayed_position = Column(Integer, nullable=False)
+    source_rankers = Column(JSON, nullable=False, default=list)
+    is_random_control = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class Rating(Base):
+    __tablename__ = "ratings"
+    __table_args__ = (
+        UniqueConstraint(
+            "participant_id",
+            "article_id",
+            name="uq_ratings_participant_article",
+        ),
+    )
+
+    id = Column(String(50), primary_key=True, index=True)
+    participant_id = Column(
+        String(50), ForeignKey("study_participants.id"), index=True, nullable=False
+    )
+    article_id = Column(String(50), ForeignKey("articles.id"), index=True, nullable=False)
+    click_intent = Column(Boolean, nullable=True)
+    need_score = Column(Integer, nullable=True)
+    headline_seen_at = Column(DateTime, nullable=True)
+    rated_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

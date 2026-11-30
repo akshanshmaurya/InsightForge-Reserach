@@ -415,47 +415,47 @@ class LLMRanker(Ranker):
         parse_failures = 0
         model_returned: Optional[str] = None
 
-        async with semaphore:
-            for attempt in range(2):
-                await pacer.wait_turn()
+        for attempt in range(2):
+            await pacer.wait_turn()
+            async with semaphore:
                 res = await self._client.complete(system=self._system_prompt, user=user_prompt)
-                total_in += int(res.tokens_in or 0)
-                total_out += int(res.tokens_out or 0)
-                latencies.append(float(res.latency_ms))
-                if res.model_returned:
-                    model_returned = res.model_returned
-                try:
-                    score, reason = parse_need_judge_response(res.text)
-                    payload = {
-                        "provider": self._client.provider,
-                        "model_requested": self._client.model,
-                        "model_returned": model_returned or self._client.model,
-                        "prompt_version": self.prompt_version,
-                        "profile_hash": prof_hash,
-                        "content_hash": art_hash,
-                        "need_score": score,
-                        "reason": reason,
-                        "tokens_in": total_in,
-                        "tokens_out": total_out,
-                        "latency_ms": round(sum(latencies), 2),
-                    }
-                    self._write_cache(key=key, payload=payload)
-                    return _ArticleEvalOutcome(
-                        article=article,
-                        score=score,
-                        reason=reason,
-                        flagged=False,
-                        tokens_in=total_in,
-                        tokens_out=total_out,
-                        call_latencies_ms=latencies,
-                        parse_failures=parse_failures,
-                        cache_hit=False,
-                        model_returned=model_returned,
-                    )
-                except ValueError:
-                    parse_failures += 1
-                    if attempt == 0:
-                        continue
+            total_in += int(res.tokens_in or 0)
+            total_out += int(res.tokens_out or 0)
+            latencies.append(float(res.latency_ms))
+            if res.model_returned:
+                model_returned = res.model_returned
+            try:
+                score, reason = parse_need_judge_response(res.text)
+                payload = {
+                    "provider": self._client.provider,
+                    "model_requested": self._client.model,
+                    "model_returned": model_returned or self._client.model,
+                    "prompt_version": self.prompt_version,
+                    "profile_hash": prof_hash,
+                    "content_hash": art_hash,
+                    "need_score": score,
+                    "reason": reason,
+                    "tokens_in": total_in,
+                    "tokens_out": total_out,
+                    "latency_ms": round(sum(latencies), 2),
+                }
+                self._write_cache(key=key, payload=payload)
+                return _ArticleEvalOutcome(
+                    article=article,
+                    score=score,
+                    reason=reason,
+                    flagged=False,
+                    tokens_in=total_in,
+                    tokens_out=total_out,
+                    call_latencies_ms=latencies,
+                    parse_failures=parse_failures,
+                    cache_hit=False,
+                    model_returned=model_returned,
+                )
+            except ValueError:
+                parse_failures += 1
+                if attempt == 0:
+                    continue
 
         logger.warning(
             "LLMRanker parse failure persisted after retry for article_id=%s; flagging score=None",
@@ -474,26 +474,16 @@ class LLMRanker(Ranker):
             model_returned=model_returned,
         )
 
-    async def _rank_async(
+    async def rank_async(
         self,
         profile: UserProfile,
         articles: List[ArticleView],
-    ) -> List[_ArticleEvalOutcome]:
-        prof_hash = _profile_hash(profile)
-        semaphore = asyncio.Semaphore(self.concurrency)
-        pacer = _RequestPacer(self.min_interval_seconds)
-        try:
-            tasks = [
-                self._evaluate_article(semaphore, pacer, profile, prof_hash, article)
-                for article in articles
-            ]
-            return list(await asyncio.gather(*tasks))
-        finally:
-            aclose = getattr(self._client, "aclose", None)
-            if callable(aclose):
-                await aclose()
-
-    def rank(self, profile: UserProfile, articles: List[ArticleView]) -> List[RankedItem]:
+        *,
+        semaphore: Optional[Any] = None,
+        pacer: Optional[_RequestPacer] = None,
+        close_client: bool = True,
+    ) -> List[RankedItem]:
+        """Score and rank all articles asynchronously, optionally sharing semaphore/pacer."""
         started = time.perf_counter()
         if not articles:
             elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
@@ -519,8 +509,28 @@ class LLMRanker(Ranker):
             }
             return []
 
-        outcomes = _run_coro_sync(self._rank_async(profile, articles))
+        prof_hash = _profile_hash(profile)
+        active_sem = semaphore if semaphore is not None else asyncio.Semaphore(self.concurrency)
+        active_pacer = pacer if pacer is not None else _RequestPacer(self.min_interval_seconds)
+        try:
+            tasks = [
+                self._evaluate_article(active_sem, active_pacer, profile, prof_hash, article)
+                for article in articles
+            ]
+            outcomes = list(await asyncio.gather(*tasks))
+        finally:
+            if close_client:
+                aclose = getattr(self._client, "aclose", None)
+                if callable(aclose):
+                    await aclose()
 
+        return self._finalize_outcomes(outcomes, started)
+
+    def _finalize_outcomes(
+        self,
+        outcomes: List[_ArticleEvalOutcome],
+        started: float,
+    ) -> List[RankedItem]:
         outcomes.sort(
             key=lambda out: (
                 out.score is None,
@@ -594,6 +604,9 @@ class LLMRanker(Ranker):
             "distinct_scores": distinct_scores,
         }
         return ranked
+
+    def rank(self, profile: UserProfile, articles: List[ArticleView]) -> List[RankedItem]:
+        return _run_coro_sync(self.rank_async(profile, articles))
 
 
 register_ranker("llm", LLMRanker)

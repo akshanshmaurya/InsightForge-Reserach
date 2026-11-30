@@ -7,11 +7,12 @@ import secrets
 import uuid
 
 from .database import engine, Base, SessionLocal
-from .config import settings
+from .config import _parse_bool_env, settings
 from .models.db_models import ResearchRun, Article, MarketReport, Newsletter, Subscriber, ScheduleConfig, User
 from .services.scheduler_service import scheduler_service
 from .services.auth_service import auth_service
 from .agents.report_agent import ReportAgent
+from .study.ranker_service import ranker_service
 
 from .api.pipeline_routes import router as pipeline_router
 from .api.reports_routes import router as reports_router
@@ -270,6 +271,8 @@ async def lifespan(app: FastAPI):
     # Startup: Create tables and seed
     Base.metadata.create_all(bind=engine)
     seed_initial_demo_data()
+    if settings.STUDY_MODE or _parse_bool_env("STUDY_MODE", "false"):
+        ranker_service.startup()
     scheduler_service.start()
     yield
     # Shutdown
