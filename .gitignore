@@ -27,3 +27,6 @@ study/data/
 study/results/raw/
 study/pool_*.json
 !study/*_public.json
+
+# Generated Demo HTML (embeds article text)
+demo/*.html

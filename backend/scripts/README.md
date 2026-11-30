@@ -49,3 +49,13 @@ Use `--diagnose` to inspect raw counts and short-summary drops per feed before r
 
 - **`pool_dev`**: Throwaway snapshot used during development and smoke testing (may be overwritten locally with `--force`).
 - **`pool_v1`**: Created **once** right before the pilot study begins (`--snapshot-id pool_v1`), with `study/pool_v1_public.json` committed to the repository and **frozen** so every participant and ranker in the study is evaluated against the exact same article pool.
+
+## Regenerating the Offline Demo (`export_demo_data.py`)
+
+`export_demo_data.py` builds a self-contained HTML prototype ([demo/insightforge_demo.html](../../demo/insightforge_demo.html), git-ignored via `demo/*.html`) from [template.html](../app/static/demo/template.html) using local `rules` and `embedding` computations plus **cache-only** LLM scores read from `study/cache/llm/` (trying `need_judge_v2` first, then `need_judge_v1`; it never makes live API calls):
+
+```powershell
+backend\.venv\Scripts\python.exe backend\scripts\export_demo_data.py --snapshot-id pool_dev
+```
+
+Double-click `demo/insightforge_demo.html` in any browser to inspect it offline (no backend server required).
