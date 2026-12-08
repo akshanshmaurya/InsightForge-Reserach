@@ -1,0 +1,58 @@
+{
+  "dataset": "ebnerd_demo",
+  "splits_used": {
+    "validation": 250
+  },
+  "seed": 42,
+  "total_impressions": 250,
+  "unique_users": 250,
+  "bucket_counts": {
+    "deep_read": 100,
+    "quick_bounce": 100,
+    "moderate": 50
+  },
+  "candidate_count_stats": {
+    "min": 5,
+    "median": 7.0,
+    "max": 15
+  },
+  "top_categories": {
+    "nyheder": 588,
+    "sport": 442,
+    "underholdning": 331,
+    "krimi": 276,
+    "penge": 94,
+    "musik": 92,
+    "forbrug": 83,
+    "nationen": 59,
+    "sex_og_samliv": 52,
+    "ferie": 16,
+    "opinionen": 6,
+    "biler": 2
+  },
+  "thresholds": {
+    "deep_read": {
+      "next_read_time_gte": 30.0,
+      "next_scroll_percentage_gte": 50.0
+    },
+    "quick_bounce": {
+      "next_read_time_lt": 10.0
+    },
+    "moderate": "all other eligible clicks"
+  },
+  "drop_counts": {
+    "validation": {
+      "raw_impressions": 25356,
+      "dropped_min_history": 0,
+      "dropped_candidate_bounds": 5482,
+      "dropped_missing_candidate_article": 0,
+      "dropped_not_single_click": 94,
+      "dropped_missing_engagement": 2208,
+      "eligible_impressions": 17572,
+      "dropped_duplicate_user_impressions": 16094,
+      "unique_user_eligible": 1478
+    }
+  },
+  "warnings": [],
+  "eval_set_sha256": "c244b7eceab56eeefe393b50da3542d512c9a946af513d5833545ff22b9caf7f"
+}

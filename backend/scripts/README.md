@@ -59,3 +59,15 @@ backend\.venv\Scripts\python.exe backend\scripts\export_demo_data.py --snapshot-
 ```
 
 Double-click `demo/insightforge_demo.html` in any browser to inspect it offline (no backend server required).
+
+## Preparing the EB-NeRD Offline Benchmark (`prepare_ebnerd.py`)
+
+`prepare_ebnerd.py` downloads `ebnerd_demo.zip` into git-ignored `study/data/ebnerd/`, inspects parquet schemas, and builds a stratified single-click evaluation set (`study/data/ebnerd/eval_set.json`, git-ignored) plus an aggregate manifest (`study/ebnerd_eval_manifest.json`, committed):
+
+```powershell
+# Inspect parquet schemas, row counts, null rates, and quantiles
+backend\.venv\Scripts\python.exe backend\scripts\prepare_ebnerd.py --inspect
+
+# Build stratified evaluation set (250 impressions: 100 deep_read, 100 quick_bounce, 50 moderate)
+backend\.venv\Scripts\python.exe backend\scripts\prepare_ebnerd.py --split validation --size 250 --seed 42
+```
