@@ -52,7 +52,7 @@ Use `--diagnose` to inspect raw counts and short-summary drops per feed before r
 
 ## Regenerating the Offline Demo (`export_demo_data.py`)
 
-`export_demo_data.py` builds a self-contained HTML prototype ([demo/insightforge_demo.html](../../demo/insightforge_demo.html), git-ignored via `demo/*.html`) from [template.html](../app/static/demo/template.html) using local `rules` and `embedding` computations plus **cache-only** LLM scores read from `study/cache/llm/` (trying `need_judge_v2` first, then `need_judge_v1`; it never makes live API calls):
+`export_demo_data.py` builds the self-contained local file `demo/insightforge_demo.html` from [template.html](../app/static/demo/template.html). The output is Git-ignored. The first export uses local `rules` and `embedding` computations plus **cache-only** LLM scores read from `study/cache/llm/` (trying `need_judge_v2` first, then `need_judge_v1`). See [first-export prerequisites](../../README.md#build-the-first-export) for the SQLite pool, model weights, and cache configuration.
 
 ```powershell
 backend\.venv\Scripts\python.exe backend\scripts\export_demo_data.py --snapshot-id pool_dev
