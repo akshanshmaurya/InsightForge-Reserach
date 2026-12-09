@@ -65,4 +65,7 @@ def test_repackage_existing_export_without_inference(tmp_path):
     assert len(benchmark["cases"]) == benchmark["manifest"]["total_impressions"]
     assert all(figure.startswith("data:image/png;base64,") for figure in benchmark["figures"])
     assert "__JURY_" not in html
+    for anchor in ("project", "prototype", "findings/test", "findings/reading-depth", "reference/statistics"):
+        assert f'href="#{anchor}"' in html
+    assert 'id="method-left"' in html and 'id="method-right"' in html
     assert source.read_text(encoding="utf-8").startswith('<script id="data"')

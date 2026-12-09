@@ -137,6 +137,7 @@ def load_benchmark(study_dir):
             },
             "efficiency_table": summary["efficiency_table"],
             "llm_sensitivity_check": summary["llm_sensitivity_check"],
+            "paired_comparisons": summary["paired_comparisons"],
             "paired_significant": any(
                 row["significant"]
                 for metrics in summary["paired_comparisons"].values()

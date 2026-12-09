@@ -1,5 +1,7 @@
 # Technical Stack Audit — InsightForge AI
 
+> The architecture findings below describe the earlier checkout. The current jury site lives in `backend/app/static/demo/`. The obsolete Vite entry and lint config listed below were removed after the jury site was redesigned.
+
 ## Summary
 
 **InsightForge AI** is a multi-agent market research and automated newsletter generation application composed of a **Python / FastAPI** backend (`backend/`) and a **React / TypeScript** frontend (`frontend/`). The backend executes a 4-stage sequential agent pipeline (RSS news collection, credibility/fact verification, lexicon-based sentiment analysis, and report/HTML newsletter generation) backed by **SQLite** via **SQLAlchemy**, **APScheduler** for recurring jobs, **Server-Sent Events (SSE)** for live progress streaming, and custom **PBKDF2 + PyJWT** authentication.

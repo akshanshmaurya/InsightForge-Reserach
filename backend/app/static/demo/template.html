@@ -4,117 +4,154 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-  <title>InsightForge | Personalized news ranking</title>
+  <title>Project | InsightForge</title>
   <style>__JURY_CSS__</style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <aside id="rail">
-    <a class="brand" href="#overview">InsightForge<span>Personalized news ranking</span></a>
-    <nav aria-label="Views">
-      <p>Prototype</p>
-      <a href="#overview">Overview</a>
-      <a href="#studio">Ranking Studio</a>
-      <p>Research</p>
-      <a href="#benchmark">Benchmark</a>
-      <a href="#cases">Case Explorer</a>
-      <a href="#methods">Methodology</a>
-      <a href="#questions">Jury Questions</a>
-    </nav>
-  </aside>
-  <div class="workspace">
-    <header class="topbar">
-      <button id="menu" type="button" aria-controls="rail" aria-expanded="false">Menu</button>
-      <span id="section-name">Overview</span>
-      <span class="offline">Offline demonstration</span>
-    </header>
-    <main id="main" tabindex="-1">
-      <section id="view-overview" aria-labelledby="title-overview">
-        <div class="overview">
-          <div>
-            <h1 id="title-overview" tabindex="-1">Do news rankers treat every click alike?</h1>
-            <p class="intro">InsightForge compares personalized news rankings and examines where clicked articles rank across different levels of subsequent reading engagement.</p>
-            <div class="actions"><a class="primary" href="#studio">Open Ranking Studio</a><a class="secondary" href="#benchmark">Explore benchmark</a></div>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#project">InsightForge</a>
+      <button id="menu" type="button" aria-controls="site-nav" aria-expanded="false">Menu</button>
+      <nav id="site-nav" aria-label="Main navigation">
+        <a href="#project">Project</a>
+        <a href="#prototype">Try the prototype</a>
+        <a href="#findings">Research findings</a>
+        <a href="#reference">Technical reference</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section id="view-project" aria-labelledby="title-project">
+      <div class="hero">
+        <div>
+          <p class="eyebrow">A personalized news ranking study</p>
+          <h1 id="title-project" tabindex="-1">Does a click tell the whole story?</h1>
+          <p class="intro">InsightForge ranks news for different reader profiles. We built an English-language prototype, then used a Danish news dataset to test where four ranking methods placed articles that readers actually clicked and how those rankings varied with reading depth.</p>
+          <div class="actions">
+            <a class="primary" href="#prototype">Try the ranking prototype</a>
+            <a class="secondary" href="#findings">Read the research findings</a>
           </div>
-          <section class="panel overview-chart" aria-labelledby="overview-chart-title">
-            <h2 id="overview-chart-title">Where the local LLM ranked clicks</h2>
-            <p class="meta">Danish EB-NeRD · <span id="overview-model"></span></p>
-            <div id="overview-chart"></div>
+        </div>
+        <section id="project-preview" class="preview" aria-label="From the English prototype"></section>
+      </div>
+      <section class="project-story" aria-label="Prototype and evaluation">
+        <article><h2>What we built</h2><p id="english-summary"></p></article>
+        <article><h2>How we evaluated it</h2><p id="danish-summary"></p></article>
+      </section>
+      <div class="next-step">
+        <p>The prototype demonstrates personalization. The benchmark lets us evaluate ranking against observed reading behavior.</p>
+        <a href="#prototype">Compare the rankings for a reader profile</a>
+      </div>
+    </section>
+
+    <section id="view-prototype" aria-labelledby="title-prototype" hidden>
+      <p class="eyebrow">Try the prototype</p>
+      <h1 id="title-prototype" tabindex="-1">How does the news feed change with the reader?</h1>
+      <p class="intro">Choose a reader profile, compare the ranked headlines, then select an article to see where the methods agree.</p>
+      <div class="studio-toolbar">
+        <label for="profiles">Reader profile<select id="profiles"></select></label>
+        <div id="profile-details" aria-live="polite"></div>
+      </div>
+      <p id="pool-note" class="meta"></p>
+      <div class="method-controls">
+        <label for="method-left">Left ranking method<select id="method-left"></select></label>
+        <label for="method-right">Right ranking method<select id="method-right"></select></label>
+      </div>
+      <div id="rankings" class="rankings" aria-label="Top ten by selected method"></div>
+      <section id="article-positions" class="inspection" aria-labelledby="inspection-title">
+        <h2 id="inspection-title" tabindex="-1">Where else did this article rank?</h2>
+        <p>The same article can move when a method weighs the reader profile differently.</p>
+        <div id="inspection" aria-live="polite"></div>
+      </section>
+      <section class="report-section" aria-labelledby="agreement-title">
+        <h2 id="agreement-title">How much do these rankings agree?</h2>
+        <p>Top-ten overlap counts how many articles appear in both lists. Jaccard divides that count by the total number of distinct articles across the two lists. A score of 1 means the lists contain the same articles.</p>
+        <div id="agreement" aria-live="polite"></div>
+      </section>
+      <details class="disclosure"><summary>Demo-only fusion</summary><p>Reciprocal rank fusion adds 1 / (60 + rank) for each available method. This feature was outside the benchmark.</p><div id="fusion"></div><p class="meta">Source: preset rankings from the English prototype export.</p></details>
+      <div class="next-step">
+        <p>These English profiles show that the methods produce different feeds. To evaluate them, we need sessions where we know which article a reader clicked and what happened afterward.</p>
+        <a href="#findings/test">See how we tested the four methods</a>
+      </div>
+    </section>
+
+    <section id="view-findings" class="editorial" aria-labelledby="title-findings" hidden>
+      <p class="eyebrow">Danish EB-NeRD benchmark</p>
+      <h1 id="title-findings" tabindex="-1">Research findings</h1>
+      <p class="intro">We compared where four methods placed observed clicks, then examined whether that ranking changed with subsequent reading depth.</p>
+      <div class="indexed">
+        <nav class="contents" aria-label="Research findings contents">
+          <strong>On this page</strong>
+          <a href="#findings/test">How the test works</a>
+          <a href="#findings/highest">Which method ranked clicks highest?</a>
+          <a href="#findings/reading-depth">What changed with reading depth?</a>
+          <a href="#findings/cost">What did each method cost to run?</a>
+        </nav>
+        <div class="indexed-body">
+          <section id="findings/test" class="report-section">
+            <h2 tabindex="-1">How the test works</h2>
+            <p>An impression is one occasion on which a reader saw a set of candidate articles. This observed Danish EB-NeRD impression shows how we compared each method on the same click. The aggregate results follow.</p>
+            <div class="sample">
+              <div class="controls">
+                <label for="case-group">Reading-depth group<select id="case-group"></select></label>
+                <label for="case-select">Observed impression<select id="case-select"></select></label>
+              </div>
+              <div id="case-results" aria-live="polite"></div>
+              <p class="meta">Local cases and candidate letters follow ascending source IDs. The first eligible case in a group is selected by default. Equal scores share a position range. Missing scores share the lowest range.</p>
+              <p class="meta">Source: <a href="#reference/sampling">EB-NeRD score and run records</a>.</p>
+            </div>
           </section>
-        </div>
-        <section class="research-areas" aria-label="Two parts of the project">
-          <article class="panel"><h2>English prototype</h2><p id="english-summary"></p><a href="#studio">View preset comparison</a></article>
-          <article class="panel"><h2>Danish benchmark</h2><p id="danish-summary"></p><a href="#cases">Inspect an observed click</a></article>
-        </section>
-      </section>
-
-      <section id="view-studio" aria-labelledby="title-studio" hidden>
-        <h1 id="title-studio" tabindex="-1">Ranking Studio</h1>
-        <p class="intro">Preset comparison · English RSS article pool</p>
-        <div class="panel studio-toolbar">
-          <label for="profiles">Reader profile<select id="profiles"></select></label>
-          <div id="profile-details" aria-live="polite"></div>
-        </div>
-        <section class="panel inspection" aria-labelledby="inspection-title">
-          <h2 id="inspection-title">Article positions</h2>
-          <div id="inspection" aria-live="polite"></div>
-        </section>
-        <div id="rankings" class="rankings" aria-label="Top ten by ranker"></div>
-        <section class="panel spaced" aria-labelledby="agreement-title">
-          <h2 id="agreement-title">Ranker agreement</h2>
-          <p class="meta">Jaccard measures shared top-ten articles on a 0–1 scale. Spearman measures association between paired scores. These are prototype diagnostics.</p>
-          <div id="agreement"></div>
-        </section>
-        <details class="panel spaced"><summary>Demo-only fusion</summary><p>Reciprocal rank fusion adds 1 / (60 + rank) for each available ranker. It was outside the benchmark.</p><div id="fusion"></div></details>
-      </section>
-
-      <section id="view-benchmark" aria-labelledby="title-benchmark" hidden>
-        <h1 id="title-benchmark" tabindex="-1">Where did each ranker place the article the reader clicked?</h1>
-        <p class="intro">Danish EB-NeRD validation sample. Higher nDCG@5 rewards placing the clicked article nearer the top of the first five positions.</p>
-        <section class="panel" aria-labelledby="benchmark-chart-title">
-          <h2 id="benchmark-chart-title">Ranking quality by engagement</h2>
-          <div class="controls">
-            <label for="benchmark-group">Engagement<select id="benchmark-group"></select></label>
-            <label for="metric">Metric<select id="metric">
-              <option value="exp_ndcg5">Tie-aware nDCG@5</option><option value="exp_mrr">Tie-aware MRR</option>
-              <option value="auc">ROC-AUC</option><option value="exp_hit1">Tie-aware Hit@1</option>
-            </select></label>
+          <section id="findings/highest" class="report-section">
+            <h2 tabindex="-1">Which method ranked clicks highest?</h2>
+            <p id="ranking-lead"></p>
+            <div class="controls">
+              <label for="benchmark-group">Reading-depth group<select id="benchmark-group"></select></label>
+              <label for="metric">Ranking metric<select id="metric">
+                <option value="exp_ndcg5">Top-five ranking quality (nDCG@5)</option>
+                <option value="exp_mrr">Mean reciprocal rank (MRR)</option>
+                <option value="auc">Pairwise score ordering (ROC-AUC)</option>
+                <option value="exp_hit1">First-place hit rate (Hit@1)</option>
+              </select></label>
+            </div>
+            <p id="metric-note" class="meta"></p>
+            <div id="benchmark-results" aria-live="polite"></div>
+          </section>
+          <section id="findings/reading-depth" class="report-section">
+            <h2 tabindex="-1">What changed with reading depth?</h2>
+            <div id="depth-results"></div>
+          </section>
+          <section id="findings/cost" class="report-section">
+            <h2 tabindex="-1">What did each method cost to run?</h2>
+            <div id="cost-results"></div>
+          </section>
+          <div class="next-step">
+            <h2>What we learned</h2>
+            <p id="research-conclusion"></p>
+            <div class="actions"><a href="#reference/statistics">Inspect the statistical tests</a><a href="#reference/reproduction">See how to reproduce the benchmark</a></div>
           </div>
-          <p id="metric-note" class="meta" aria-live="polite"></p>
-          <div id="benchmark-results" class="benchmark-grid" aria-live="polite"></div>
-        </section>
-        <div id="benchmark-details"></div>
-        <section class="spaced"><h2>Original benchmark figures</h2><div id="figures" class="figure-grid"></div></section>
-      </section>
+        </div>
+      </div>
+    </section>
 
-      <section id="view-cases" aria-labelledby="title-cases" hidden>
-        <h1 id="title-cases" tabindex="-1">Case Explorer</h1>
-        <p class="intro">Inspect the observed click in a Danish EB-NeRD impression and compare its position across the four rankers.</p>
-        <section class="panel" aria-labelledby="case-title">
-          <h2 id="case-title">Observed impression</h2>
-          <div class="controls">
-            <label for="case-group">Engagement<select id="case-group"></select></label>
-            <label for="case-select">Impression<select id="case-select"></select></label>
-          </div>
-          <p class="meta">Local case labels follow ascending source impression ID. Candidate letters follow ascending source article ID within each case. The first case in each group is selected automatically.</p>
-          <div id="case-results" aria-live="polite"></div>
-          <p class="meta">Blank scores share the lowest position group in the analysis. Equal scores share a range. Compare positions across rankers because each raw score uses its own scale.</p>
-        </section>
-      </section>
-
-      <section id="view-methods" aria-labelledby="title-methods" hidden>
-        <h1 id="title-methods" tabindex="-1">Methodology</h1>
-        <p class="intro">How the English prototype and the Danish benchmark were built and evaluated.</p>
-        <div id="methods"></div>
-      </section>
-
-      <section id="view-questions" aria-labelledby="title-questions" hidden>
-        <h1 id="title-questions" tabindex="-1">Jury Questions</h1>
-        <p class="intro">What the prototype demonstrates, how the evaluation works, and where the evidence ends.</p>
-        <div id="questions" class="accordion"></div>
-      </section>
-    </main>
-  </div>
+    <section id="view-reference" aria-labelledby="title-reference" hidden>
+      <p class="eyebrow">Methods and evidence</p>
+      <h1 id="title-reference" tabindex="-1">Technical reference</h1>
+      <p class="intro">Trace the two pipelines, inspect the tests and model failures, or reproduce the benchmark.</p>
+      <div class="indexed">
+        <nav class="contents" aria-label="Technical reference contents">
+          <strong>On this page</strong>
+          <a href="#reference/architecture">Architecture</a>
+          <a href="#reference/sampling">Data and sampling</a>
+          <a href="#reference/rankers">Ranker configurations</a>
+          <a href="#reference/statistics">Metrics and tests</a>
+          <a href="#reference/reliability">Reliability</a>
+          <a href="#reference/reproduction">Reproducing the work</a>
+        </nav>
+        <div id="methods" class="indexed-body"></div>
+      </div>
+    </section>
+  </main>
   <dialog id="figure-dialog" aria-labelledby="figure-title">
     <div class="dialog-header"><h2 id="figure-title"></h2><form method="dialog"><button>Close figure</button></form></div>
     <img id="figure-image" alt="">

@@ -1,5 +1,7 @@
 # Project Understanding — InsightForge AI
 
+> This document describes the earlier checkout. The jury website is now an offline export sourced from `backend/app/static/demo/`. The obsolete Vite entry and lint config described below have since been removed.
+
 ## Summary
 
 InsightForge AI is a FastAPI-based backend (paired with an incomplete frontend directory whose `src/` and `package.json` are missing) designed to harvest industry news from RSS feeds, filter promotional noise, score source credibility and sentiment, and compile structured daily/weekly market reports and responsive HTML newsletters stored in SQLite. In its current state, the system functions as a deterministic, rule-based intelligence and templating pipeline rather than an LLM-driven or personalized recommender: external LLM clients (`LLMService`) are defined but never called, user and subscriber interest profiles are stored in SQLite but never used to fetch, filter, or rank content, and articles are truncated in RSS arrival order rather than ranked. Several supporting subsystems—including startup schedule reloading, automated subscriber email dispatch, frontend source code, tests, and user engagement logging—are incomplete or not found.

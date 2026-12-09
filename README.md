@@ -17,7 +17,11 @@ local SQLite pool, embedding model, and configured cache-only LLM provider and m
 
 Double-click `demo\insightforge_jury_preview.html` to check an export before
 replacing `demo\insightforge_demo.html`. Double-click the final file to present.
-Overview, Ranking Studio, Benchmark, Case Explorer, Methodology, and Jury
-Questions all work directly from the file, including preset switching, filters,
+Project, Try the prototype, Research findings, and Technical reference all work
+directly from the file, including preset comparisons, observed cases, filters,
 figures, and deep links. Presentation requires only a browser. Python, Ollama,
 and a server are unnecessary. English LLM scores come from the saved cache.
+
+The jury website is maintained in `backend/app/static/demo/`. The former
+`frontend/` Vite entry and lint config referenced source that was absent.
+The local compiled bundle is separate from the offline jury website.
