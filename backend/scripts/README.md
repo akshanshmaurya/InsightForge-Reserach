@@ -70,4 +70,7 @@ backend\.venv\Scripts\python.exe backend\scripts\prepare_ebnerd.py --inspect
 
 # Build stratified evaluation set (250 impressions: 100 deep_read, 100 quick_bounce, 50 moderate)
 backend\.venv\Scripts\python.exe backend\scripts\prepare_ebnerd.py --split validation --size 250 --seed 42
+
+# Run the 4-ranker offline EB-NeRD evaluation (requires local Ollama running qwen3:4b)
+backend\.venv\Scripts\python.exe backend\scripts\run_ebnerd_eval.py
 ```
