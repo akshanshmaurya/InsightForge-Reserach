@@ -73,4 +73,7 @@ backend\.venv\Scripts\python.exe backend\scripts\prepare_ebnerd.py --split valid
 
 # Run the 4-ranker offline EB-NeRD evaluation (requires local Ollama running qwen3:4b)
 backend\.venv\Scripts\python.exe backend\scripts\run_ebnerd_eval.py
+
+# Analyze EB-NeRD evaluation results and generate Markdown/JSON summaries + 3 figures
+backend\.venv\Scripts\python.exe -u backend\scripts\analyze_ebnerd.py
 ```
