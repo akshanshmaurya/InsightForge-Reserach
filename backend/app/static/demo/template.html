@@ -1,909 +1,127 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>InsightForge: Needs-Based News Ranking</title>
-  <style>
-    :root {
-      --bg: #f6f8fb;
-      --surface: #ffffff;
-      --surface-alt: #f0f4f9;
-      --border: #dce3ec;
-      --text: #0f172a;
-      --text-muted: #475569;
-      --accent: #2563eb;
-      --accent-soft: rgba(37, 99, 235, 0.1);
-      --badge-bg: #fef3c7;
-      --badge-fg: #92400e;
-      --badge-border: #fcd34d;
-      --demo-bg: #f3e8ff;
-      --demo-fg: #6b21a8;
-      --demo-border: #d8b4fe;
-      --overlap-3-bg: rgba(16, 185, 129, 0.1);
-      --overlap-3-border: #10b981;
-      --overlap-2-bg: rgba(59, 130, 246, 0.08);
-      --overlap-2-border: #3b82f6;
-      --overlap-1-bg: var(--surface);
-      --overlap-1-border: var(--border);
-      --next-bg: rgba(148, 163, 184, 0.12);
-      --next-border: #94a3b8;
-      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-      --radius: 12px;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #0b1120;
-        --surface: #111827;
-        --surface-alt: #1e293b;
-        --border: #263244;
-        --text: #f1f5f9;
-        --text-muted: #94a3b8;
-        --accent: #60a5fa;
-        --accent-soft: rgba(96, 165, 250, 0.14);
-        --badge-bg: rgba(245, 158, 11, 0.16);
-        --badge-fg: #fcd34d;
-        --badge-border: rgba(245, 158, 11, 0.4);
-        --demo-bg: rgba(168, 85, 247, 0.16);
-        --demo-fg: #e9d5ff;
-        --demo-border: rgba(168, 85, 247, 0.4);
-        --overlap-3-bg: rgba(16, 185, 129, 0.14);
-        --overlap-3-border: #34d399;
-        --overlap-2-bg: rgba(96, 165, 250, 0.12);
-        --overlap-2-border: #60a5fa;
-        --overlap-1-bg: var(--surface);
-        --overlap-1-border: var(--border);
-        --next-bg: rgba(148, 163, 184, 0.12);
-        --next-border: #64748b;
-        --shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-      }
-    }
-
-    :root[data-theme="dark"] {
-      --bg: #0b1120;
-      --surface: #111827;
-      --surface-alt: #1e293b;
-      --border: #263244;
-      --text: #f1f5f9;
-      --text-muted: #94a3b8;
-      --accent: #60a5fa;
-      --accent-soft: rgba(96, 165, 250, 0.14);
-      --badge-bg: rgba(245, 158, 11, 0.16);
-      --badge-fg: #fcd34d;
-      --badge-border: rgba(245, 158, 11, 0.4);
-      --demo-bg: rgba(168, 85, 247, 0.16);
-      --demo-fg: #e9d5ff;
-      --demo-border: rgba(168, 85, 247, 0.4);
-      --overlap-3-bg: rgba(16, 185, 129, 0.14);
-      --overlap-3-border: #34d399;
-      --overlap-2-bg: rgba(96, 165, 250, 0.12);
-      --overlap-2-border: #60a5fa;
-      --overlap-1-bg: var(--surface);
-      --overlap-1-border: var(--border);
-      --next-bg: rgba(148, 163, 184, 0.12);
-      --next-border: #64748b;
-      --shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      font-size: 15px;
-    }
-
-    .container {
-      max-width: 1380px;
-      margin: 0 auto;
-      padding: 20px 18px 40px;
-    }
-
-    header.topbar {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px 22px;
-      box-shadow: var(--shadow);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 14px;
-    }
-
-    .title-block h1 {
-      margin: 0 0 6px;
-      font-size: clamp(1.35rem, 2.2vw, 1.85rem);
-      letter-spacing: -0.02em;
-    }
-
-    .research-q {
-      margin: 0;
-      color: var(--text-muted);
-      font-size: 1rem;
-    }
-
-    .header-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 11px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      border: 1px solid var(--badge-border);
-      background: var(--badge-bg);
-      color: var(--badge-fg);
-    }
-
-    .badge-demo {
-      border-color: var(--demo-border);
-      background: var(--demo-bg);
-      color: var(--demo-fg);
-    }
-
-    button.theme-toggle {
-      padding: 6px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      color: var(--text);
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    section.profile-bar {
-      margin-top: 16px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px 20px;
-      box-shadow: var(--shadow);
-    }
-
-    .profile-buttons {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .profile-btn {
-      padding: 8px 14px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface-alt);
-      color: var(--text);
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s, border-color 0.15s;
-    }
-
-    .profile-btn.active {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #ffffff;
-    }
-
-    .profile-details {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 10px 18px;
-      font-size: 0.93rem;
-    }
-
-    .chip {
-      display: inline-block;
-      padding: 2px 9px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-weight: 600;
-      font-size: 0.8rem;
-      margin-right: 4px;
-    }
-
-    .need-quote {
-      color: var(--text);
-      font-style: italic;
-    }
-
-    nav.tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 18px 0 14px;
-    }
-
-    .tab-btn {
-      padding: 9px 16px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text-muted);
-      font-weight: 600;
-      font-size: 0.92rem;
-      cursor: pointer;
-    }
-
-    .tab-btn.active {
-      background: var(--surface);
-      color: var(--accent);
-      border-color: var(--accent);
-      box-shadow: 0 0 0 2px var(--accent-soft);
-    }
-
-    .tab-panel { display: none; }
-    .tab-panel.active { display: block; }
-
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 12px 18px;
-      margin-bottom: 14px;
-      padding: 10px 14px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      font-size: 0.85rem;
-    }
-
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .swatch {
-      width: 14px;
-      height: 14px;
-      border-radius: 4px;
-      border: 2px solid var(--border);
-      display: inline-block;
-    }
-
-    .swatch-3 { background: var(--overlap-3-bg); border-color: var(--overlap-3-border); }
-    .swatch-2 { background: var(--overlap-2-bg); border-color: var(--overlap-2-border); }
-    .swatch-1 { background: var(--overlap-1-bg); border-color: var(--overlap-1-border); }
-
-    .columns-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 16px;
-      align-items: start;
-    }
-
-    @media (max-width: 980px) {
-      .columns-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .ranker-col {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      box-shadow: var(--shadow);
-    }
-
-    .col-header {
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
-      margin-bottom: 12px;
-    }
-
-    .col-header h2 {
-      margin: 0 0 6px;
-      font-size: 1.08rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .col-stats {
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px 10px;
-    }
-
-    .coverage-note {
-      margin-top: 6px;
-      padding: 4px 8px;
-      border-radius: 6px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      background: var(--badge-bg);
-      color: var(--badge-fg);
-      border: 1px solid var(--badge-border);
-      display: inline-block;
-    }
-
-    .card-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .article-card {
-      border: 1.5px solid var(--overlap-1-border);
-      background: var(--overlap-1-bg);
-      border-radius: 10px;
-      padding: 10px 12px;
-      cursor: pointer;
-      transition: transform 0.1s ease, border-color 0.15s ease;
-    }
-
-    .article-card:hover { transform: translateY(-1px); }
-    .article-card.overlap-3 { background: var(--overlap-3-bg); border-color: var(--overlap-3-border); }
-    .article-card.overlap-2 { background: var(--overlap-2-bg); border-color: var(--overlap-2-border); }
-
-    .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 5px;
-      font-size: 0.8rem;
-      color: var(--text-muted);
-    }
-
-    .rank-pill {
-      font-weight: 700;
-      color: var(--text);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .score-pill {
-      font-variant-numeric: tabular-nums;
-      font-weight: 600;
-      padding: 1px 7px;
-      border-radius: 6px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-
-    .card-title {
-      margin: 0 0 6px;
-      font-size: 0.94rem;
-      font-weight: 650;
-      color: var(--text);
-    }
-
-    .card-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 10px;
-      font-size: 0.79rem;
-      color: var(--text-muted);
-    }
-
-    .card-expand {
-      display: none;
-      margin-top: 9px;
-      padding-top: 9px;
-      border-top: 1px dashed var(--border);
-      font-size: 0.86rem;
-      color: var(--text);
-    }
-
-    .article-card.expanded .card-expand { display: block; }
-
-    .card-expand p { margin: 0 0 7px; }
-
-    .source-link {
-      color: var(--accent);
-      font-weight: 600;
-      text-decoration: none;
-    }
-
-    .source-link:hover { text-decoration: underline; }
-
-    .panel-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      box-shadow: var(--shadow);
-    }
-
-    .panel-header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-
-    .panel-header h2 { margin: 0; font-size: 1.15rem; }
-
-    .pipeline-flow {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      margin: 18px 0;
-    }
-
-    .pipe-step {
-      flex: 1 1 135px;
-      min-width: 125px;
-      padding: 13px 12px;
-      border-radius: 10px;
-      border: 1.5px solid var(--border);
-      background: var(--surface-alt);
-      text-align: center;
-    }
-
-    .pipe-step.is-next {
-      border-style: dashed;
-      border-color: var(--next-border);
-      background: var(--next-bg);
-    }
-
-    .pipe-step h3 {
-      margin: 0 0 4px;
-      font-size: 0.94rem;
-    }
-
-    .pipe-step p {
-      margin: 0;
-      font-size: 0.78rem;
-      color: var(--text-muted);
-    }
-
-    .pipe-arrow {
-      font-size: 1.25rem;
-      font-weight: 700;
-      color: var(--accent);
-      user-select: none;
-    }
-
-    @media (max-width: 720px) {
-      .pipe-arrow { display: none; }
-    }
-
-    table.matrix {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 10px;
-      font-size: 0.9rem;
-      font-variant-numeric: tabular-nums;
-    }
-
-    table.matrix th,
-    table.matrix td {
-      border: 1px solid var(--border);
-      padding: 9px 12px;
-      text-align: left;
-    }
-
-    table.matrix th {
-      background: var(--surface-alt);
-      font-weight: 700;
-    }
-
-    .agree-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 18px;
-      margin-top: 12px;
-    }
-
-    footer {
-      margin-top: 26px;
-      padding-top: 14px;
-      border-top: 1px solid var(--border);
-      color: var(--text-muted);
-      font-size: 0.85rem;
-      text-align: center;
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <title>InsightForge | Personalized news ranking</title>
+  <style>__JURY_CSS__</style>
 </head>
 <body>
-  <div class="container">
-    <header class="topbar">
-      <div class="title-block">
-        <h1>InsightForge: Needs-Based News Ranking</h1>
-        <p class="research-q">“Which ranking method best matches what users say they need today?”</p>
-      </div>
-      <div class="header-actions">
-        <span class="badge">Prototype - human study in progress</span>
-        <button type="button" class="theme-toggle" id="themeToggle">Theme: Auto</button>
-      </div>
-    </header>
-
-    <section class="profile-bar" aria-label="Participant profile presets">
-      <div class="profile-buttons" id="profileButtons"></div>
-      <div class="profile-details" id="profileDetails"></div>
-    </section>
-
-    <nav class="tabs" role="tablist">
-      <button type="button" class="tab-btn active" data-tab="side-by-side" role="tab" aria-selected="true">Side by side</button>
-      <button type="button" class="tab-btn" data-tab="combined" role="tab" aria-selected="false">Combined (demo)</button>
-      <button type="button" class="tab-btn" data-tab="how-it-works" role="tab" aria-selected="false">How it works</button>
-      <button type="button" class="tab-btn" data-tab="agreement" role="tab" aria-selected="false">Agreement</button>
+  <a class="skip" href="#main">Skip to content</a>
+  <aside id="rail">
+    <a class="brand" href="#overview">InsightForge<span>Personalized news ranking</span></a>
+    <nav aria-label="Views">
+      <p>Prototype</p>
+      <a href="#overview">Overview</a>
+      <a href="#studio">Ranking Studio</a>
+      <p>Research</p>
+      <a href="#benchmark">Benchmark</a>
+      <a href="#cases">Case Explorer</a>
+      <a href="#methods">Methodology</a>
+      <a href="#questions">Jury Questions</a>
     </nav>
-
-    <main>
-      <section id="tab-side-by-side" class="tab-panel active">
-        <div class="legend">
-          <strong>Top-10 overlap color key:</strong>
-          <span class="legend-item"><span class="swatch swatch-3"></span> In all three rankers</span>
-          <span class="legend-item"><span class="swatch swatch-2"></span> In two rankers</span>
-          <span class="legend-item"><span class="swatch swatch-1"></span> Only this ranker</span>
-          <span style="margin-left:auto;color:var(--text-muted)">Click any card to read its summary &amp; source</span>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <button id="menu" type="button" aria-controls="rail" aria-expanded="false">Menu</button>
+      <span id="section-name">Overview</span>
+      <span class="offline">Offline demonstration</span>
+    </header>
+    <main id="main" tabindex="-1">
+      <section id="view-overview" aria-labelledby="title-overview">
+        <div class="overview">
+          <div>
+            <h1 id="title-overview" tabindex="-1">Do news rankers treat every click alike?</h1>
+            <p class="intro">InsightForge compares personalized news rankings and examines where clicked articles rank across different levels of subsequent reading engagement.</p>
+            <div class="actions"><a class="primary" href="#studio">Open Ranking Studio</a><a class="secondary" href="#benchmark">Explore benchmark</a></div>
+          </div>
+          <section class="panel overview-chart" aria-labelledby="overview-chart-title">
+            <h2 id="overview-chart-title">Where the local LLM ranked clicks</h2>
+            <p class="meta">Danish EB-NeRD · <span id="overview-model"></span></p>
+            <div id="overview-chart"></div>
+          </section>
         </div>
-        <div class="columns-grid" id="sideBySideGrid"></div>
+        <section class="research-areas" aria-label="Two parts of the project">
+          <article class="panel"><h2>English prototype</h2><p id="english-summary"></p><a href="#studio">View preset comparison</a></article>
+          <article class="panel"><h2>Danish benchmark</h2><p id="danish-summary"></p><a href="#cases">Inspect an observed click</a></article>
+        </section>
       </section>
 
-      <section id="tab-combined" class="tab-panel">
-        <div class="panel-box">
-          <div class="panel-header">
-            <h2>Combined Ranking via Reciprocal Rank Fusion (k = 60)</h2>
-            <span class="badge badge-demo">Demo feature — not part of the study</span>
-          </div>
-          <p style="margin-top:0;color:var(--text-muted)">
-            This fused list merges available ranks across Rules, Embedding, and LLM judge as a prototype demo feature, not part of the study.
-          </p>
-          <div class="card-list" id="combinedList"></div>
+      <section id="view-studio" aria-labelledby="title-studio" hidden>
+        <h1 id="title-studio" tabindex="-1">Ranking Studio</h1>
+        <p class="intro">Preset comparison · English RSS article pool</p>
+        <div class="panel studio-toolbar">
+          <label for="profiles">Reader profile<select id="profiles"></select></label>
+          <div id="profile-details" aria-live="polite"></div>
         </div>
+        <section class="panel inspection" aria-labelledby="inspection-title">
+          <h2 id="inspection-title">Article positions</h2>
+          <div id="inspection" aria-live="polite"></div>
+        </section>
+        <div id="rankings" class="rankings" aria-label="Top ten by ranker"></div>
+        <section class="panel spaced" aria-labelledby="agreement-title">
+          <h2 id="agreement-title">Ranker agreement</h2>
+          <p class="meta">Jaccard measures shared top-ten articles on a 0–1 scale. Spearman measures association between paired scores. These are prototype diagnostics.</p>
+          <div id="agreement"></div>
+        </section>
+        <details class="panel spaced"><summary>Demo-only fusion</summary><p>Reciprocal rank fusion adds 1 / (60 + rank) for each available ranker. It was outside the benchmark.</p><div id="fusion"></div></details>
       </section>
 
-      <section id="tab-how-it-works" class="tab-panel">
-        <div class="panel-box">
-          <div class="panel-header">
-            <h2>Study Pipeline Overview</h2>
-            <span class="badge">Offline prototype snapshot</span>
+      <section id="view-benchmark" aria-labelledby="title-benchmark" hidden>
+        <h1 id="title-benchmark" tabindex="-1">Where did each ranker place the article the reader clicked?</h1>
+        <p class="intro">Danish EB-NeRD validation sample. Higher nDCG@5 rewards placing the clicked article nearer the top of the first five positions.</p>
+        <section class="panel" aria-labelledby="benchmark-chart-title">
+          <h2 id="benchmark-chart-title">Ranking quality by engagement</h2>
+          <div class="controls">
+            <label for="benchmark-group">Engagement<select id="benchmark-group"></select></label>
+            <label for="metric">Metric<select id="metric">
+              <option value="exp_ndcg5">Tie-aware nDCG@5</option><option value="exp_mrr">Tie-aware MRR</option>
+              <option value="auc">ROC-AUC</option><option value="exp_hit1">Tie-aware Hit@1</option>
+            </select></label>
           </div>
-          <div class="pipeline-flow" aria-label="Research pipeline diagram">
-            <div class="pipe-step">
-              <h3>1. RSS feeds</h3>
-              <p>Live industry feeds fetched with source metadata.</p>
-            </div>
-            <div class="pipe-arrow" aria-hidden="true">&#8594;</div>
-            <div class="pipe-step">
-              <h3>2. Verify &amp; clean</h3>
-              <p>Enrich summaries, block promos, normalize length.</p>
-            </div>
-            <div class="pipe-arrow" aria-hidden="true">&#8594;</div>
-            <div class="pipe-step">
-              <h3>3. Frozen pool</h3>
-              <p>Balanced 90-article snapshot shared by all rankers.</p>
-            </div>
-            <div class="pipe-arrow" aria-hidden="true">&#8594;</div>
-            <div class="pipe-step">
-              <h3>4. 3 rankers</h3>
-              <p>Rules (BM25), Embedding cosine, and LLM judge.</p>
-            </div>
-            <div class="pipe-arrow" aria-hidden="true">&#8594;</div>
-            <div class="pipe-step">
-              <h3>5. Review set</h3>
-              <p>Blind union of top-10 lists plus 5 random controls.</p>
-            </div>
-            <div class="pipe-arrow" aria-hidden="true">&#8594;</div>
-            <div class="pipe-step is-next">
-              <h3>6. Student ratings</h3>
-              <p><span class="badge">next</span> Blind need &amp; click ratings from students.</p>
-            </div>
-            <div class="pipe-arrow" aria-hidden="true">&#8594;</div>
-            <div class="pipe-step is-next">
-              <h3>7. Analysis</h3>
-              <p><span class="badge">next</span> Compare NDCG, precision, and paired human agreement.</p>
-            </div>
-          </div>
-        </div>
+          <p id="metric-note" class="meta" aria-live="polite"></p>
+          <div id="benchmark-results" class="benchmark-grid" aria-live="polite"></div>
+        </section>
+        <div id="benchmark-details"></div>
+        <section class="spaced"><h2>Original benchmark figures</h2><div id="figures" class="figure-grid"></div></section>
       </section>
 
-      <section id="tab-agreement" class="tab-panel">
-        <div class="panel-box">
-          <div class="panel-header">
-            <h2>Ranker Agreement Metrics</h2>
-            <span class="badge">Preliminary development check, not research results</span>
+      <section id="view-cases" aria-labelledby="title-cases" hidden>
+        <h1 id="title-cases" tabindex="-1">Case Explorer</h1>
+        <p class="intro">Inspect the observed click in a Danish EB-NeRD impression and compare its position across the four rankers.</p>
+        <section class="panel" aria-labelledby="case-title">
+          <h2 id="case-title">Observed impression</h2>
+          <div class="controls">
+            <label for="case-group">Engagement<select id="case-group"></select></label>
+            <label for="case-select">Impression<select id="case-select"></select></label>
           </div>
-          <p style="margin-top:0;color:var(--text-muted)">
-            Top-10 Jaccard overlap and full-pool Spearman correlation (&rho;) between LLM judge and Embedding scores. Preliminary development check, not research results.
-          </p>
-          <div class="agree-grid" id="agreementGrid"></div>
-        </div>
+          <p class="meta">Local case labels follow ascending source impression ID. Candidate letters follow ascending source article ID within each case. The first case in each group is selected automatically.</p>
+          <div id="case-results" aria-live="polite"></div>
+          <p class="meta">Blank scores share the lowest position group in the analysis. Equal scores share a range. Compare positions across rankers because each raw score uses its own scale.</p>
+        </section>
+      </section>
+
+      <section id="view-methods" aria-labelledby="title-methods" hidden>
+        <h1 id="title-methods" tabindex="-1">Methodology</h1>
+        <p class="intro">How the English prototype and the Danish benchmark were built and evaluated.</p>
+        <div id="methods"></div>
+      </section>
+
+      <section id="view-questions" aria-labelledby="title-questions" hidden>
+        <h1 id="title-questions" tabindex="-1">Jury Questions</h1>
+        <p class="intro">What the prototype demonstrates, how the evaluation works, and where the evidence ends.</p>
+        <div id="questions" class="accordion"></div>
       </section>
     </main>
-
-    <footer>
-      Development pool of 90 articles, Nov 23-29, 2026. No human results yet.
-    </footer>
   </div>
-
+  <dialog id="figure-dialog" aria-labelledby="figure-title">
+    <div class="dialog-header"><h2 id="figure-title"></h2><form method="dialog"><button>Close figure</button></form></div>
+    <img id="figure-image" alt="">
+    <p id="figure-caption" class="meta"></p>
+  </dialog>
+  <script id="benchmark-data" type="application/json">__JURY_BENCHMARK__</script>
   <script id="data" type="application/json">__DEMO_DATA_JSON__</script>
-  <script>
-    (function () {
-      "use strict";
-
-      var DATA = JSON.parse(document.getElementById("data").textContent);
-      var articlesById = DATA.articles || {};
-      var profiles = DATA.profiles || [];
-      var activeProfileIdx = 0;
-
-      function esc(str) {
-        return String(str == null ? "" : str)
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;")
-          .replace(/'/g, "&#39;");
-      }
-
-      function safeUrl(url) {
-        var s = String(url || "").trim();
-        return /^https?:\/\//i.test(s) ? s : "";
-      }
-
-      function fmtNum(val, digits) {
-        if (val === null || val === undefined || Number.isNaN(val)) return "not scored";
-        return Number(val).toFixed(digits);
-      }
-
-      function renderProfileSelector() {
-        var btnsEl = document.getElementById("profileButtons");
-        var detEl = document.getElementById("profileDetails");
-        btnsEl.innerHTML = profiles.map(function (p, idx) {
-          var cls = idx === activeProfileIdx ? "profile-btn active" : "profile-btn";
-          return '<button type="button" class="' + cls + '" data-pidx="' + idx + '">' + esc(p.label) + "</button>";
-        }).join("");
-
-        var p = profiles[activeProfileIdx];
-        if (!p) {
-          detEl.innerHTML = "";
-          return;
-        }
-        var chips = (p.interests || []).map(function (i) {
-          return '<span class="chip">' + esc(i) + "</span>";
-        }).join("");
-        detEl.innerHTML =
-          "<div><strong>Interests:</strong> " + chips + "</div>" +
-          '<div><strong>Today’s need:</strong> <span class="need-quote">“' + esc(p.need_text) + "”</span></div>";
-
-        btnsEl.querySelectorAll("button").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            activeProfileIdx = Number(btn.getAttribute("data-pidx"));
-            renderAll();
-          });
-        });
-      }
-
-      function makeCardHtml(item, overlapCount, extraMeta) {
-        var art = articlesById[item.article_id] || {};
-        var overlapCls = overlapCount >= 3 ? "overlap-3" : (overlapCount === 2 ? "overlap-2" : "");
-        var scoreText = item.score === null || item.score === undefined
-          ? "not scored"
-          : (item.score_display != null ? String(item.score_display) : fmtNum(item.score, 4));
-        var url = safeUrl(art.url);
-        var linkHtml = url
-          ? '<a class="source-link" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Open original source &#8599;</a>'
-          : '<span style="color:var(--text-muted)">Source URL unavailable</span>';
-
-        return (
-          '<article class="article-card ' + overlapCls + '" tabindex="0" role="button" aria-expanded="false">' +
-            '<div class="card-top">' +
-              '<span class="rank-pill">#' + esc(item.rank) + "</span>" +
-              '<span class="score-pill">' + esc(scoreText) + "</span>" +
-            "</div>" +
-            '<h3 class="card-title">' + esc(art.title || item.article_id) + "</h3>" +
-            '<div class="card-meta">' +
-              "<span><strong>Source:</strong> " + esc(art.source || "Unknown") + "</span>" +
-              "<span><strong>Industry:</strong> " + esc(art.industry || "Unknown") + "</span>" +
-              (extraMeta ? "<span>" + esc(extraMeta) + "</span>" : "") +
-            "</div>" +
-            '<div class="card-expand">' +
-              "<p>" + esc(art.summary || "No summary stored.") + "</p>" +
-              linkHtml +
-            "</div>" +
-          "</article>"
-        );
-      }
-
-      function wireCardExpanders(rootEl) {
-        rootEl.querySelectorAll(".article-card").forEach(function (card) {
-          function toggle(ev) {
-            if (ev.target && ev.target.closest("a")) return;
-            var expanded = card.classList.toggle("expanded");
-            card.setAttribute("aria-expanded", expanded ? "true" : "false");
-          }
-          card.addEventListener("click", toggle);
-          card.addEventListener("keydown", function (ev) {
-            if (ev.key === "Enter" || ev.key === " ") {
-              ev.preventDefault();
-              toggle(ev);
-            }
-          });
-        });
-      }
-
-      function renderSideBySide(profile) {
-        var grid = document.getElementById("sideBySideGrid");
-        var rankerOrder = [
-          { key: "rules", title: "Rules (BM25)" },
-          { key: "embedding", title: "Embedding similarity" },
-          { key: "llm", title: "LLM judge" }
-        ];
-
-        var top10Counts = {};
-        rankerOrder.forEach(function (col) {
-          var list = (profile.rankings[col.key] || []).slice(0, 10);
-          list.forEach(function (it) {
-            top10Counts[it.article_id] = (top10Counts[it.article_id] || 0) + 1;
-          });
-        });
-
-        grid.innerHTML = rankerOrder.map(function (col) {
-          var st = profile.ranker_stats[col.key] || {};
-          var items = (profile.rankings[col.key] || []).slice(0, 10);
-          var statsParts = [];
-          if (st.latency_ms != null) statsParts.push("Latency: " + fmtNum(st.latency_ms, 1) + " ms");
-          if (st.tokens_in != null || st.tokens_out != null) {
-            statsParts.push("Tokens: " + esc(st.tokens_in || 0) + " in / " + esc(st.tokens_out || 0) + " out");
-          }
-          if (st.model_returned || st.model_name) {
-            statsParts.push("Model: " + esc(st.model_returned || st.model_name));
-          }
-          if (st.prompt_version) {
-            statsParts.push("Prompt: " + esc(st.prompt_version));
-          }
-
-          var coverageHtml = "";
-          if (col.key === "llm") {
-            var cov = profile.llm_coverage != null ? profile.llm_coverage : 0;
-            var tot = profile.total_articles || 90;
-            coverageHtml = '<div class="coverage-note">' + esc(cov) + " of " + esc(tot) + " articles scored</div>";
-          }
-
-          var cardsHtml = items.map(function (it) {
-            var displayItem = Object.assign({}, it, {
-              score_display: it.score === null || it.score === undefined
-                ? "not scored"
-                : (col.key === "llm" ? String(Math.round(it.score)) + "/100" : fmtNum(it.score, 4))
-            });
-            return makeCardHtml(displayItem, top10Counts[it.article_id] || 1, "");
-          }).join("");
-
-          return (
-            '<div class="ranker-col">' +
-              '<div class="col-header">' +
-                "<h2>" + esc(col.title) + "</h2>" +
-                '<div class="col-stats">' + statsParts.map(function (s) { return "<span>" + s + "</span>"; }).join("") + "</div>" +
-                coverageHtml +
-              "</div>" +
-              '<div class="card-list">' + cardsHtml + "</div>" +
-            "</div>"
-          );
-        }).join("");
-
-        wireCardExpanders(grid);
-      }
-
-      function renderCombined(profile) {
-        var listEl = document.getElementById("combinedList");
-        var combined = (profile.combined && profile.combined.items) || [];
-        listEl.innerHTML = combined.slice(0, 20).map(function (it) {
-          var rankStr = "Rules #" + (it.ranks.rules || "—") +
-            " · Embedding #" + (it.ranks.embedding || "—") +
-            " · LLM " + (it.ranks.llm ? ("#" + it.ranks.llm) : "not scored");
-          var displayItem = Object.assign({}, it, {
-            score_display: "RRF " + fmtNum(it.score, 5)
-          });
-          return makeCardHtml(displayItem, 1, rankStr);
-        }).join("");
-        wireCardExpanders(listEl);
-      }
-
-      function renderAgreement(profile) {
-        var grid = document.getElementById("agreementGrid");
-        var ag = profile.agreement || {};
-        var jac = ag.jaccard_top10 || {};
-        var keys = ["rules", "embedding", "llm"];
-        var labels = { rules: "Rules", embedding: "Embedding", llm: "LLM judge" };
-
-        var matrixRows = keys.map(function (rKey) {
-          var cells = keys.map(function (cKey) {
-            if (rKey === cKey) return "<td><strong>1.000</strong></td>";
-            var val = (jac[rKey] && jac[rKey][cKey] != null) ? jac[rKey][cKey] : null;
-            return "<td>" + esc(val == null ? "—" : fmtNum(val, 4)) + "</td>";
-          }).join("");
-          return "<tr><th>" + esc(labels[rKey]) + "</th>" + cells + "</tr>";
-        }).join("");
-
-        var sp = ag.spearman_llm_vs_embedding || {};
-        var summaryRows = profiles.map(function (p) {
-          var pSp = (p.agreement && p.agreement.spearman_llm_vs_embedding) || {};
-          var pJac = (p.agreement && p.agreement.jaccard_top10) || {};
-          return (
-            "<tr>" +
-              "<td>" + esc(p.label) + "</td>" +
-              "<td>" + esc(p.llm_prompt_version_used || "none") + " (" + esc(p.llm_coverage) + "/" + esc(p.total_articles) + ")</td>" +
-              "<td>" + esc(pJac.rules && pJac.rules.embedding != null ? fmtNum(pJac.rules.embedding, 4) : "—") + "</td>" +
-              "<td>" + esc(pJac.rules && pJac.rules.llm != null ? fmtNum(pJac.rules.llm, 4) : "—") + "</td>" +
-              "<td>" + esc(pJac.embedding && pJac.embedding.llm != null ? fmtNum(pJac.embedding.llm, 4) : "—") + "</td>" +
-              "<td>" + esc(pSp.rho != null ? fmtNum(pSp.rho, 4) : "—") + "</td>" +
-            "</tr>"
-          );
-        }).join("");
-
-        grid.innerHTML =
-          '<div class="panel-box">' +
-            '<h3 style="margin-top:0">Top-10 Jaccard Matrix — ' + esc(profile.label) + "</h3>" +
-            '<table class="matrix"><thead><tr><th>Ranker</th><th>Rules</th><th>Embedding</th><th>LLM judge</th></tr></thead>' +
-            "<tbody>" + matrixRows + "</tbody></table>" +
-            '<p style="margin-bottom:0;color:var(--text-muted)"><strong>LLM vs Embedding Spearman &rho;:</strong> ' +
-            (sp.rho != null ? (fmtNum(sp.rho, 4) + " (n=" + esc(sp.n) + ", p=" + esc(Number(sp.pvalue).toExponential(2)) + ")") : "insufficient data") + "</p>" +
-          "</div>" +
-          '<div class="panel-box">' +
-            '<h3 style="margin-top:0">All Profiles Comparison</h3>' +
-            '<table class="matrix"><thead><tr><th>Profile</th><th>LLM cache</th><th>R vs E</th><th>R vs L</th><th>E vs L</th><th>Spearman &rho;</th></tr></thead>' +
-            "<tbody>" + summaryRows + "</tbody></table>" +
-          "</div>";
-      }
-
-      function renderAll() {
-        renderProfileSelector();
-        var profile = profiles[activeProfileIdx];
-        if (!profile) return;
-        renderSideBySide(profile);
-        renderCombined(profile);
-        renderAgreement(profile);
-      }
-
-      document.querySelectorAll(".tab-btn").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var target = btn.getAttribute("data-tab");
-          document.querySelectorAll(".tab-btn").forEach(function (b) {
-            var active = b === btn;
-            b.classList.toggle("active", active);
-            b.setAttribute("aria-selected", active ? "true" : "false");
-          });
-          document.querySelectorAll(".tab-panel").forEach(function (panel) {
-            panel.classList.toggle("active", panel.id === "tab-" + target);
-          });
-        });
-      });
-
-      var themeStates = ["auto", "light", "dark"];
-      var themeIdx = 0;
-      var themeBtn = document.getElementById("themeToggle");
-      themeBtn.addEventListener("click", function () {
-        themeIdx = (themeIdx + 1) % themeStates.length;
-        var mode = themeStates[themeIdx];
-        if (mode === "auto") {
-          document.documentElement.removeAttribute("data-theme");
-          themeBtn.textContent = "Theme: Auto";
-        } else {
-          document.documentElement.setAttribute("data-theme", mode);
-          themeBtn.textContent = "Theme: " + mode[0].toUpperCase() + mode.slice(1);
-        }
-      });
-
-      renderAll();
-    })();
-  </script>
+  <script>__JURY_JS__</script>
 </body>
 </html>

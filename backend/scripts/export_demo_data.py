@@ -8,6 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -39,6 +40,7 @@ from app.rankers.llm_ranker import (
 )
 from app.rankers.rules_ranker import RulesRanker
 from app.study.text import build_participant_profile
+from scripts.jury_demo_data import load_benchmark
 
 DEFAULT_TEMPLATE_PATH = BACKEND_DIR / "app" / "static" / "demo" / "template.html"
 DEFAULT_OUTPUT_PATH = REPO_ROOT / "demo" / "insightforge_demo.html"
@@ -255,7 +257,7 @@ def _load_article_urls(db: Session, snapshot_id: str) -> Dict[str, str]:
 
 
 def _safe_script_json(payload: Dict[str, Any]) -> str:
-    raw = json.dumps(payload, ensure_ascii=False)
+    raw = json.dumps(payload, ensure_ascii=False, allow_nan=False)
     return (
         raw.replace("&", "\\u0026")
         .replace("<", "\\u003c")
@@ -415,20 +417,39 @@ def export_demo_html(
     encoder: Any = None,
     provider: Optional[str] = None,
     model: Optional[str] = None,
+    from_demo: Optional[Path] = None,
 ) -> Tuple[Path, Dict[str, Any]]:
-    payload = build_demo_payload(
-        db=db,
-        snapshot_id=snapshot_id,
-        embedding_cache_dir=embedding_cache_dir,
-        llm_cache_dir=llm_cache_dir,
-        encoder=encoder,
-        provider=provider,
-        model=model,
-    )
+    if from_demo is None:
+        payload = build_demo_payload(
+            db=db,
+            snapshot_id=snapshot_id,
+            embedding_cache_dir=embedding_cache_dir,
+            llm_cache_dir=llm_cache_dir,
+            encoder=encoder,
+            provider=provider,
+            model=model,
+        )
+    else:
+        source = from_demo.read_text(encoding="utf-8")
+        match = re.search(r'<script id="data" type="application/json">(.*?)</script>', source, re.DOTALL)
+        if not match:
+            raise ValueError(f"No exported ranking payload found in {from_demo}")
+        payload = json.loads(match.group(1))
+        if payload.get("snapshot_id") != snapshot_id:
+            raise ValueError(f"The source export does not contain snapshot {snapshot_id!r}")
     template = template_path.read_text(encoding="utf-8")
     placeholder = '<script id="data" type="application/json">__DEMO_DATA_JSON__</script>'
     if placeholder not in template:
         raise ValueError(f"Template {template_path} is missing expected data script placeholder.")
+    assets = {
+        "__JURY_CSS__": "jury.css",
+        "__JURY_JS__": "jury.js",
+    }
+    for marker, filename in assets.items():
+        if marker in template:
+            template = template.replace(marker, (template_path.parent / filename).read_text(encoding="utf-8"), 1)
+    if "__JURY_BENCHMARK__" in template:
+        template = template.replace("__JURY_BENCHMARK__", _safe_script_json(load_benchmark(REPO_ROOT / "study")), 1)
     injected = '<script id="data" type="application/json">' + _safe_script_json(payload) + "</script>"
     html_out = template.replace(placeholder, injected, 1)
 
@@ -442,12 +463,14 @@ def main() -> None:
     parser.add_argument("--snapshot-id", default="pool_dev", help="Snapshot ID in study_pool.")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT_PATH, help="Output HTML path.")
     parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE_PATH, help="HTML template path.")
+    parser.add_argument("--from-demo", type=Path, help="Reuse an existing export's rankings without inference.")
     args = parser.parse_args()
 
     out_path, payload = export_demo_html(
         output_path=args.output,
         template_path=args.template,
         snapshot_id=args.snapshot_id,
+        from_demo=args.from_demo,
     )
     size_bytes = out_path.stat().st_size
     print(f"Exported demo HTML: {out_path} ({size_bytes} bytes)")
